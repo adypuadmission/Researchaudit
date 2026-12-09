@@ -1,0 +1,87 @@
+# ADYPU Research Publications — Approval Workflow & Audit System
+
+An audit-ready copy of `adypu-research.fast-page.org`, with the same six publication types and IQAC fields,
+plus a four-level approval workflow, a live status tracker, school-wise reports and a tamper-evident audit trail.
+
+## Approval route
+
+Faculty submits → **L1 School Research Head** → **L2 School Dean** → **L3 University Research Dean** → **L4 IQAC** → Approved
+
+At every level the reviewer can:
+
+| Action | Effect | Comment |
+|---|---|---|
+| Approve & forward | Moves to the next level (IQAC = final approval) | optional, but required if any checklist item is left unticked |
+| Return to faculty | Faculty edits and resubmits; it comes back to the level that returned it | required |
+| Send back to previous level | For example, the Research Dean asks the School Dean to re-check | required |
+| Reject | Final | required |
+| Add comment | No status change | — |
+
+## Audit features
+
+- **Hash-chained audit log.** Every login, submission, decision, comment, download, export and admin change is stored as SHA-256 linked records. Editing or deleting any old record shows a red "chain broken" banner on the Audit page.
+- **Proof fingerprint.** Each uploaded proof gets a SHA-256 hash, which is re-checked every time the submission is opened.
+- **Version history with a diff.** Each resubmission is kept as a new version, with the changed fields highlighted.
+- **Reviewer checklist.** Covers affiliation, indexing, proof, duplicate and predatory-journal checks, and is saved with every decision.
+- **Duplicate detection.** Flags the same DOI or a near-identical title, for example co-authors claiming the same paper twice.
+- **Audit-readiness score (0–100)** on every record, with what is missing.
+- **SLA timers and OVERDUE flags** per level. Set them in `config.php`.
+- **Reference numbers**, for example `ADYPU/ENG/2026-27/JOUR/0001`.
+- **Approval certificate with QR code** and a public `verify.php` page, so anyone can check a certificate with its reference number and 12-character code.
+- **Reports.** School-wise, department-wise, type × indexing, SDG mapping, and an audit register (CSV/Excel) listing who approved each level and when.
+- **Live tracker.** University pipeline, a school × stage heat board, bottleneck detection, smart insights, turnaround against SLA, a monthly trend, and who each oldest item is waiting on.
+- **Security.** Login throttling (5 failures in 15 minutes), CSRF tokens, password hashing, protected `uploads/` and `data/`, and role- and school-scoped access.
+
+## Innovation layer
+
+| Feature | What it does |
+|---|---|
+| ⚡ **DOI quick-fill** | Faculty paste a DOI; title, authors, journal, ISSN, volume, issue, pages and date are fetched from Crossref and filled in (filled fields turn green). |
+| 🔬 **Live DOI verification** | On the approval page, the entered details are compared with the official Crossref record (title similarity, journal, year, ISSN, author count), with ✅/⚠️ for each. |
+| ⚡ **One-click checks** | Reviewers open SJR, Scopus Sources, UGC CARE, Web of Science MJL, Google Scholar, Retraction Watch and InPASS, pre-searched for the item. |
+| 🚩 **Journal watchlist** | IQAC keeps a list of cloned or predatory journals, publishers and ISSNs (`watchlist.php`). New entries are screened automatically and existing open items are re-screened whenever the list changes. |
+| ⏰ **SLA auto-escalation** | Overdue items remind the approver and escalate one level up (Research Head → Dean → Research Dean → IQAC → Admin). Runs hourly, logged in the timeline, the audit trail and the tracker's escalation log. |
+| 🤝 **Delegation (out of office)** | A reviewer hands approvals to a colleague for set dates (*My account*). The delegate gets a "Delegated to you" queue, and decisions are recorded as "Name (on behalf of …)". |
+| 🗂️ **Mission control board** | A Kanban view of every item by level, with SLA age bars and glowing overdue cards. |
+| 🧭 **Journey bar** | Shows exactly how many days each submission spent at each level, or with the faculty. |
+| 🎓 **Public research showcase** | `showcase.php` lists approved work only, with a school leaderboard, top contributors and an SDG count. It is visible without login; switch off with `public_showcase` in `config.php`. |
+| 🏅 **Faculty portfolio & badges** | An auto-generated CV of verified outputs in IEEE or APA style (copy or print) and achievement badges (Q1 Achiever, Scopus Scholar, Innovator, SDG Champion, Clean Record…). |
+| 📑 **NAAC exports** | One-click CSV in the NAAC SSR templates for 3.4.5 (journal papers), 3.4.6 (books, chapters and proceedings) and 3.4.3 (patents and copyrights), approved items only. |
+
+## Deploy from GitHub to Render (Docker)
+
+1. On render.com choose **New → Blueprint**, pick this repository, then **Apply**. `render.yaml` builds the Dockerfile.
+2. On the free plan the disk resets on every deploy or restart, which is fine for a demo. For real use, either set `DB_DRIVER=mysql` plus `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASS` (any hosted MySQL), or use a paid plan with the disk block in `render.yaml`. Uploaded proofs also need a persistent disk.
+3. Set `DEMO_MODE=0` for go-live.
+
+GitHub Pages cannot run PHP, so it can't host this app. Use Render, or your PHP hosting.
+
+## Install (fast-page.org / any PHP host)
+
+1. Needs **PHP 8.1+** with PDO SQLite (or PDO MySQL).
+2. Upload the whole folder, for example to `/public_html/workflow/`.
+3. Make `data/` and `uploads/` writable (755 or 775).
+4. Open the folder in a browser. The database is created on the first visit.
+
+**MySQL instead of SQLite:** create an empty database, then in `config.php` set `'db_driver' => 'mysql'` and fill in the credentials.
+
+## Demo accounts (password `Adypu@123`)
+
+| Role | Login |
+|---|---|
+| Faculty (ENG) | faculty1@adypu.demo … faculty12@adypu.demo |
+| Delegate of the ENG Dean (this week) | assocdean.eng@adypu.demo |
+| School Research Head | srh.eng@adypu.demo, srh.mgt@… srh.law@… srh.des@… srh.sci@… srh.arc@… srh.hos@… srh.la@… srh.fm@… |
+| School Dean | dean.eng@adypu.demo, dean.mgt@… (same pattern) |
+| University Research Dean | urd@adypu.demo |
+| IQAC | iqac@adypu.demo |
+| Admin | admin@adypu.demo |
+
+## Go-live checklist
+
+1. Set the environment variable `DEMO_MODE=0`, or in `config.php` set `seed_demo_data => false` and `show_demo_logins => false`.
+   Also clear the demo watchlist entries.
+2. Delete `data/research.sqlite` (and `data/secret.key`) so the system starts clean. The base role accounts are recreated.
+3. Sign in as `admin@adypu.demo`, change its password in **My account**, then rename the role accounts in **Users & schools** to the real Research Heads, Deans, Research Dean and IQAC.
+4. Add faculty accounts (ERP ID + email). The Admin page warns you if any school is missing a Research Head or Dean.
+5. Take regular backups of `data/` and `uploads/`.

@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: adypu-research-audit
+    runtime: docker
+    plan: free
+    autoDeploy: true
+    envVars:
+      - key: DEMO_MODE        # set to "0" before go-live
+        value: "1"
+      # For permanent data use MySQL (any hosted MySQL), then set:
+      # - key: DB_DRIVER
+      #   value: mysql
+      # - key: DB_HOST / DB_PORT / DB_NAME / DB_USER / DB_PASS
+    # On a paid Render plan you can keep SQLite + uploads on a disk instead:
+    # disk:
+    #   name: data
+    #   mountPath: /var/www/html/data
+    #   sizeGB: 1

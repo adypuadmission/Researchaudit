@@ -1,0 +1,144 @@
+<?php
+require __DIR__ . '/inc/bootstrap.php';
+require_once __DIR__ . '/inc/layout.php';
+$u = require_login();
+$lvl = role_level($u['role']);
+run_escalations();
+
+/* bulk approve & forward (reviewers) — every item is still logged individually */
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $lvl) {
+    csrf_check();
+    if (empty($_POST['bulk_confirm'])) { flash('Confirm that you verified the checklist for every selected item.', 'err'); redirect('dashboard.php'); }
+    $n = 0;
+    foreach ((array)($_POST['ids'] ?? []) as $id) {
+        $s = one('SELECT * FROM submissions WHERE id=?', [(int)$id]);
+        if ($s && can_act($u, $s)) { wf_decide($s, effective_actor($u, $s), 'forward', trim((string)($_POST['comment'] ?? '')) ?: 'Bulk approval after checklist verification.', array_keys(REVIEW_CHECKLIST)); $n++; }
+    }
+    flash("$n item(s) approved and forwarded. Each one is recorded separately in the audit trail.");
+    redirect('dashboard.php');
+}
+
+[$w, $p] = scope_sql($u);
+$cnt = fn(string $extra, array $xp = []) => (int)val("SELECT COUNT(*) FROM submissions s WHERE $w AND $extra", [...$p, ...$xp]);
+page_head(is_reviewer($u) ? 'My approval queue' : ($u['role'] === 'admin' ? 'University overview' : 'Dashboard'));
+?>
+<?php $dels = delegators_of((int)$u['id']);
+if ($dels):
+    $dq = array_values(array_filter(all("SELECT s.*, u.name fac FROM submissions s JOIN users u ON u.id=s.user_id WHERE s.status='PENDING' ORDER BY s.stage_since"), fn($s) => acting_for($u, $s) !== null)); ?>
+<div class="card" style="border:2px solid var(--info)">
+  <div class="card-h"><h2>🤝 Delegated to you — <?= count($dq) ?> item(s)</h2><small class="muted">On behalf of <?= e(implode(', ', array_map(fn($d) => $d['name'] . ' until ' . fmt_date($d['deleg_until']), $dels))) ?></small></div>
+  <?php if (!$dq): ?><p class="muted">Nothing waiting right now.</p><?php else: ?>
+  <table><tr><th>Publication</th><th>Faculty</th><th>Level</th><th>Waiting</th><th></th></tr>
+  <?php foreach ($dq as $s): ?><tr><td><a class="t-title" href="view.php?id=<?= $s['id'] ?>"><?= e(mb_strimwidth($s['title'], 0, 75, '…')) ?></a><div class="ref"><?= e($s['ref_no']) ?></div></td><td><?= e($s['fac']) ?></td><td><?= e(LEVELS[(int)$s['current_level']]['label']) ?></td>
+    <td><?= human_days(days_since($s['stage_since'])) ?><?= is_overdue($s) ? ' <span class="badge b-overdue">OVERDUE</span>' : '' ?></td><td><a class="btn sm primary" href="view.php?id=<?= $s['id'] ?>">Review</a></td></tr><?php endforeach; ?>
+  </table><?php endif; ?>
+</div>
+<?php endif; ?>
+<p class="muted" style="margin-top:-.4rem">Welcome, <b><?= e($u['name']) ?></b> · <?= e(ROLES[$u['role']]) ?><?= $u['school_id'] ? ' · ' . e(school((int)$u['school_id'])['name']) : ' · University level' ?> · AY <?= current_ay() ?></p>
+
+<?php if ($u['role'] === 'faculty'):
+    $mine = all('SELECT * FROM submissions WHERE user_id=? ORDER BY updated_at DESC', [$u['id']]);
+    $ret = array_filter($mine, fn($s) => $s['status'] === 'RETURNED'); ?>
+  <div class="kpis">
+    <?= kpi('My submissions', count($mine), 'all years', 'accent') ?>
+    <?= kpi('In approval', count(array_filter($mine, fn($s) => $s['status'] === 'PENDING')), 'moving through levels', 'info') ?>
+    <?= kpi('Action needed', count($ret), 'returned to you', 'warn') ?>
+    <?= kpi('Approved', count(array_filter($mine, fn($s) => $s['status'] === 'APPROVED')), 'IQAC verified', 'ok') ?>
+    <?= kpi('Rejected', count(array_filter($mine, fn($s) => $s['status'] === 'REJECTED')), '', 'bad') ?>
+  </div>
+  <?php if ($ret): ?>
+  <div class="card" style="border-color:var(--warn)">
+    <h2>↩ Returned to you — please revise</h2>
+    <?php foreach ($ret as $s): $c = one("SELECT * FROM actions WHERE submission_id=? AND action='RETURN_FACULTY' ORDER BY id DESC LIMIT 1", [$s['id']]); ?>
+      <div class="alert"><b><a href="view.php?id=<?= $s['id'] ?>"><?= e($s['title']) ?></a></b> <span class="ref"><?= e($s['ref_no']) ?></span><br>
+      <small><?= e(LEVELS[(int)$s['returned_from']]['label'] ?? '') ?> · <?= fmt_date($c['created_at'] ?? null) ?>:</small> “<?= e($c['comment'] ?? '') ?>”
+      <div style="margin-top:.4rem"><a class="btn sm warn" href="submit.php?id=<?= $s['id'] ?>">Revise &amp; resubmit</a></div></div>
+    <?php endforeach; ?>
+  </div>
+  <?php endif; ?>
+  <div class="card">
+    <div class="card-h"><h2>Where are my submissions?</h2><div class="btns"><a class="btn" href="portfolio.php">🏅 My portfolio &amp; badges</a><a class="btn primary" href="submit.php">➕ New submission</a></div></div>
+    <?php if (!$mine): ?><div class="empty">No submissions yet. Click <b>New submission</b> to add your first publication.</div><?php else: ?>
+    <div class="tbl-wrap"><table>
+      <tr><th>Publication</th><th>Type</th><th>Progress</th><th>Status</th><th>At this stage</th><th>Score</th></tr>
+      <?php foreach ($mine as $s): ?>
+      <tr><td><a class="t-title" href="view.php?id=<?= $s['id'] ?>"><?= e(mb_strimwidth($s['title'], 0, 80, '…')) ?></a><div class="ref"><?= e($s['ref_no']) ?></div></td>
+        <td><?= e(pub_label($s['ptype'])) ?></td><td><?= progress_bar($s) ?></td><td><?= status_badge($s) ?></td>
+        <td><?= $s['status'] === 'PENDING' ? human_days(days_since($s['stage_since'])) : fmt_date($s['updated_at']) ?></td><td><?= score_chip((int)$s['score']) ?></td></tr>
+      <?php endforeach; ?>
+    </table></div><?php endif; ?>
+  </div>
+
+<?php else:
+    /* reviewers and admin */
+    if ($lvl) {
+        $qs = $lvl <= 2 ? all("SELECT s.*, u.name fac FROM submissions s JOIN users u ON u.id=s.user_id WHERE s.status='PENDING' AND s.current_level=? AND s.school_id=? ORDER BY s.stage_since", [$lvl, $u['school_id']])
+                        : all("SELECT s.*, u.name fac FROM submissions s JOIN users u ON u.id=s.user_id WHERE s.status='PENDING' AND s.current_level=? ORDER BY s.stage_since", [$lvl]);
+    } else {
+        $qs = all("SELECT s.*, u.name fac FROM submissions s JOIN users u ON u.id=s.user_id WHERE s.status='PENDING' ORDER BY s.stage_since LIMIT 50");
+    }
+    $over = count(array_filter($qs, 'is_overdue'));
+    $mineDone = (int)val("SELECT COUNT(*) FROM actions WHERE actor_id=? AND level>=1 AND action<>'COMMENT'", [$u['id']]);
+    $myTat = [];
+    if ($lvl) foreach (all("SELECT a.submission_id, a.created_at FROM actions a WHERE a.actor_id=? AND a.level>=1 AND a.action<>'COMMENT'", [$u['id']]) as $a) {
+        $prev = val("SELECT created_at FROM actions WHERE submission_id=? AND created_at<? AND action NOT IN ('COMMENT','ESCALATED') ORDER BY created_at DESC, id DESC LIMIT 1", [$a['submission_id'], $a['created_at']]);
+        if ($prev) $myTat[] = (strtotime($a['created_at']) - strtotime($prev)) / 86400;
+    } ?>
+  <div class="kpis">
+    <?= kpi($lvl ? 'Waiting for me' : 'Pending (all levels)', count($qs), $lvl ? 'Level ' . $lvl . ' · ' . LEVELS[$lvl]['label'] : 'university-wide', 'info') ?>
+    <?= kpi('Overdue', $over, 'past SLA', $over ? 'bad' : 'ok') ?>
+    <?php if ($lvl): ?><?= kpi('Decided by me', $mineDone, 'all time', 'accent') ?><?= kpi('My avg. turnaround', $myTat ? round(avg($myTat), 1) . ' d' : '—', 'SLA ' . $CFG['sla_days'][$lvl] . ' days', $myTat && avg($myTat) > $CFG['sla_days'][$lvl] ? 'warn' : 'ok') ?><?php endif; ?>
+    <?= kpi('Approved in scope', $cnt("s.status='APPROVED' AND s.ay=?", [current_ay()]), 'AY ' . current_ay(), 'ok') ?>
+    <?= kpi('Returned in scope', $cnt("s.status='RETURNED'"), 'with faculty', 'warn') ?>
+  </div>
+
+  <div class="card">
+    <div class="card-h"><h2><?= $lvl ? '📥 Items waiting for your decision' : '⏳ Oldest pending items (university)' ?></h2>
+      <input placeholder="Search…" data-search="#qtbl" style="max-width:240px"></div>
+    <?php if (!$qs): ?><div class="empty">🎉 Nothing is waiting for you. Your queue is clear.</div><?php else: ?>
+    <form method="post">
+    <?= csrf_field() ?>
+    <div class="tbl-wrap"><table id="qtbl">
+      <thead><tr><?php if ($lvl): ?><th><input type="checkbox" id="chkAll" title="Select all"></th><?php endif; ?><th>Publication</th><th>Faculty</th><?php if (!$lvl || $lvl > 2): ?><th>School</th><?php endif; ?><th>Level</th><th>Waiting</th><th>Score</th><th></th></tr></thead>
+      <tbody>
+      <?php foreach ($qs as $s): ?>
+      <tr><?php if ($lvl): ?><td><input type="checkbox" name="ids[]" value="<?= $s['id'] ?>" style="width:auto"></td><?php endif; ?>
+        <td><a class="t-title" href="view.php?id=<?= $s['id'] ?>"><?= e(mb_strimwidth($s['title'], 0, 75, '…')) ?></a>
+          <div class="ref"><?= e($s['ref_no']) ?> · <?= e(pub_label($s['ptype'])) ?><?= $s['version'] > 1 ? ' · v' . $s['version'] . ' (resubmitted)' : '' ?></div>
+          <?php if ($s['dup_of']): ?><span class="badge b-dup">Possible duplicate</span><?php endif; ?></td>
+        <td><?= e($s['fac']) ?><div class="ref"><?= e($s['department']) ?></div></td>
+        <?php if (!$lvl || $lvl > 2): ?><td><?= e(school((int)$s['school_id'])['code']) ?></td><?php endif; ?>
+        <td><?= progress_bar($s) ?><small><?= e(LEVELS[(int)$s['current_level']]['short']) ?></small></td>
+        <td><?= human_days(days_since($s['stage_since'])) ?><?= is_overdue($s) ? ' <span class="badge b-overdue">OVERDUE</span>' : '' ?></td>
+        <td><?= score_chip((int)$s['score']) ?></td>
+        <td><a class="btn sm <?= $lvl ? 'primary' : '' ?>" href="view.php?id=<?= $s['id'] ?>"><?= $lvl ? 'Review' : 'Open' ?></a></td></tr>
+      <?php endforeach; ?>
+      </tbody>
+    </table></div>
+    <?php if ($lvl): ?>
+    <details style="margin-top:.8rem"><summary><b>Bulk approve &amp; forward selected</b> <small class="muted">— for routine, already-verified items only</small></summary>
+      <div class="grid g2" style="margin-top:.6rem">
+        <label class="f"><span>Common comment (optional)</span><input name="comment" placeholder="e.g. Verified on Scopus/WoS on <?= date('d M Y') ?>"></label>
+        <label class="checklist" style="align-self:center"><label><input type="checkbox" name="bulk_confirm" value="1"> I have verified all <?= count(REVIEW_CHECKLIST) ?> checklist items for every selected item.</label></label>
+      </div>
+      <button class="btn ok" onclick="return confirm('Approve and forward all selected items? Each decision is permanently logged.')">✅ Approve &amp; forward selected</button>
+    </details>
+    <?php endif; ?>
+    </form>
+    <?php endif; ?>
+  </div>
+
+  <?php if ($lvl):
+    $recent = all("SELECT a.*, s.ref_no, s.title, s.id sid FROM actions a JOIN submissions s ON s.id=a.submission_id WHERE a.actor_id=? AND a.level>=1 ORDER BY a.id DESC LIMIT 8", [$u['id']]); ?>
+  <div class="card">
+    <h2>My recent decisions</h2>
+    <?php if (!$recent): ?><p class="muted">No decisions yet.</p><?php else: ?>
+    <table><tr><th>When</th><th>Publication</th><th>Decision</th><th>Comment</th></tr>
+    <?php foreach ($recent as $a): ?><tr><td><?= fmt_date($a['created_at'], true) ?></td><td><a href="view.php?id=<?= $a['sid'] ?>"><?= e(mb_strimwidth($a['title'], 0, 60, '…')) ?></a><div class="ref"><?= e($a['ref_no']) ?></div></td>
+      <td><?= e(ACTION_LABELS[$a['action']] ?? $a['action']) ?></td><td><small><?= e(mb_strimwidth((string)$a['comment'], 0, 90, '…')) ?></small></td></tr><?php endforeach; ?>
+    </table><?php endif; ?>
+  </div>
+  <?php endif; ?>
+  <p><a class="btn" href="board.php">🗂️ Mission control board</a> <a class="btn" href="tracker.php">📍 Live status tracker</a> <a class="btn" href="reports.php">📊 School-wise reports</a></p>
+<?php endif;
+page_foot();

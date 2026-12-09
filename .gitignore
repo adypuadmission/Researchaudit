@@ -1,0 +1,7 @@
+data/*.sqlite
+data/*.sqlite-*
+data/secret.key
+uploads/*
+!uploads/.htaccess
+!uploads/index.php
+.DS_Store
