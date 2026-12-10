@@ -61,13 +61,25 @@ At every level the reviewer can:
 | 🏅 **Faculty portfolio & badges** | An auto-generated CV of verified outputs in IEEE or APA style (copy or print) and achievement badges (Q1 Achiever, Scopus Scholar, Innovator, SDG Champion, Clean Record…). |
 | 📑 **NAAC exports** | One-click CSV in the NAAC SSR templates for 3.4.5 (journal papers), 3.4.6 (books, chapters and proceedings) and 3.4.3 (patents and copyrights), approved items only. |
 
-## Deploy from GitHub to Render (Docker)
+## Deploy from GitHub to Render (Docker) — production
 
-1. On render.com choose **New → Blueprint**, pick this repository, then **Apply**. `render.yaml` builds the Dockerfile.
-2. On the free plan the disk resets on every deploy or restart, which is fine for a demo. For real use, either set `DB_DRIVER=mysql` plus `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASS` (any hosted MySQL), or use a paid plan with the disk block in `render.yaml`. Uploaded proofs also need a persistent disk.
-3. Set `DEMO_MODE=0` for go-live.
+1. Create a free MySQL database (TiDB Cloud Serverless or Aiven). Note the host, port, database, user and password. SSL is used automatically.
+2. On render.com choose **New → Blueprint**, pick this repository, then **Apply**. Render reads `render.yaml` and asks for:
+   `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS` and `ADMIN_PASSWORD` (the first password for all role accounts).
+   `APP_SECRET` is generated for you, and `DEMO_MODE=0` starts the portal clean.
+3. Tables are created on the first visit. Proof files are stored inside MySQL (`FILES_IN_DB=1`), so nothing is lost when Render restarts the free instance.
+4. Sign in as `admin@adypu.edu.in` with `ADMIN_PASSWORD`, change it under **My account**, then rename the role accounts (`iqac@`, `urd@`, `srh.<school>@`, `dean.<school>@adypu.edu.in`) to the real people and add faculty.
 
-GitHub Pages cannot run PHP, so it can't host this app. Use Render, or your PHP hosting.
+Free-plan notes: the service sleeps after 15 minutes without visits, and the first visit after that takes about a minute. Every push to `main` redeploys automatically.
+
+| Variable | Purpose |
+|---|---|
+| `DEMO_MODE` | `0` = clean real use, `1` = demo data and demo logins |
+| `DB_DRIVER`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS`, `DB_SSL` | MySQL connection (`DB_SSL=1` for cloud MySQL) |
+| `ADMIN_PASSWORD` | First password of the base role accounts (clean mode) |
+| `APP_SECRET` | Signs certificate verification codes, so keep it unchanged |
+| `FILES_IN_DB`, `MAX_UPLOAD_MB` | Store proofs in MySQL; maximum proof size (default 5 MB) |
+| `ACCOUNT_DOMAIN` | Email domain of the base role accounts (default `adypu.edu.in`) |
 
 ## Install (fast-page.org / any PHP host)
 

@@ -26,7 +26,12 @@ function migrate(PDO $pdo): void
         foreach (array_keys(METRIC_FIELDS) as $c) $cols[] = "ALTER TABLE users ADD COLUMN $c VARCHAR(60)";
         $cols[] = "ALTER TABLE users ADD COLUMN metrics_updated VARCHAR(20)";
         foreach ($cols as $sql) { try { $pdo->exec($sql); } catch (Throwable $e) {} }
-        $pdo->exec("UPDATE meta SET v='3' WHERE k='schema'");
+        $pdo->exec("UPDATE meta SET v='3' WHERE k='schema'"); $v = 3;
+    }
+    if ($v < 4) {
+        $blob = $mysql ? 'LONGBLOB' : 'BLOB';
+        try { $pdo->exec("CREATE TABLE files (id $PK, sha256 VARCHAR(64), name VARCHAR(255), mime VARCHAR(100), size INT, data $blob, created_at VARCHAR(20))$T"); } catch (Throwable $e) {}
+        $pdo->exec("UPDATE meta SET v='4' WHERE k='schema'");
     }
 }
 function meta_get(string $k): ?string { return val('SELECT v FROM meta WHERE k=?', [$k]); }
@@ -307,4 +312,40 @@ function research_params(array $rows, array $schoolIds): array
     }
     foreach ($hs as $k => $list) $out[$k]['scopus_h'] = round(avg($list), 1);
     return $out;
+}
+
+
+/* ------------------------------------------------------------------ proof file storage (disk or database) */
+/** Stores an uploaded proof; returns ['proof_file' => ref, 'proof_name' => …, 'proof_hash' => sha256]. */
+function store_proof(string $bytes, string $origName, string $ext): array
+{
+    global $CFG;
+    $hash = hash('sha256', $bytes);
+    $name = mb_substr(basename($origName), 0, 200);
+    if ($CFG['files_in_db']) {
+        $mime = ['pdf' => 'application/pdf', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png'][$ext] ?? 'application/octet-stream';
+        $st = db()->prepare('INSERT INTO files (sha256, name, mime, size, data, created_at) VALUES (?,?,?,?,?,?)');
+        $st->bindValue(1, $hash); $st->bindValue(2, $name); $st->bindValue(3, $mime); $st->bindValue(4, strlen($bytes), PDO::PARAM_INT);
+        $st->bindValue(5, $bytes, PDO::PARAM_LOB); $st->bindValue(6, now()); $st->execute();
+        return ['proof_file' => 'db:' . db()->lastInsertId(), 'proof_name' => $name, 'proof_hash' => $hash];
+    }
+    if (!is_dir($CFG['upload_dir'])) mkdir($CFG['upload_dir'], 0775, true);
+    $file = bin2hex(random_bytes(16)) . '.' . $ext;
+    file_put_contents($CFG['upload_dir'] . '/' . $file, $bytes);
+    return ['proof_file' => $file, 'proof_name' => $name, 'proof_hash' => $hash];
+}
+/** Returns [bytes, mime] or null. */
+function fetch_proof(array $s): ?array
+{
+    global $CFG;
+    $ref = (string)($s['proof_file'] ?? '');
+    if ($ref === '') return null;
+    if (str_starts_with($ref, 'db:')) {
+        $r = one('SELECT data, mime FROM files WHERE id=?', [(int)substr($ref, 3)]);
+        if (!$r) return null;
+        $data = is_resource($r['data']) ? stream_get_contents($r['data']) : $r['data'];
+        return [$data, $r['mime']];
+    }
+    $path = $CFG['upload_dir'] . '/' . basename($ref);
+    return is_file($path) ? [file_get_contents($path), (new finfo(FILEINFO_MIME_TYPE))->file($path)] : null;
 }

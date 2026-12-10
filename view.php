@@ -40,7 +40,7 @@ $versions = all('SELECT * FROM versions WHERE submission_id=? ORDER BY version',
 [$score, $notes] = readiness_score($s);
 $sc = school((int)$s['school_id']);
 $fileOk = null;
-if ($s['proof_file'] && is_file($CFG['upload_dir'] . '/' . $s['proof_file'])) $fileOk = hash_file('sha256', $CFG['upload_dir'] . '/' . $s['proof_file']) === $s['proof_hash'];
+if ($pf = fetch_proof($s)) $fileOk = hash('sha256', $pf[0]) === $s['proof_hash'];
 
 /* stepper state */
 $lastAt = [];

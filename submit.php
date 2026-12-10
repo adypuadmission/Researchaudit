@@ -52,12 +52,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$errors) {
         $row = ['school_id' => $u['school_id'], 'department' => $dept, 'ay' => $ay, 'ptype' => $ptype] + build_row($ptype, $vals)
              + ['data' => json_encode($vals, JSON_UNESCAPED_UNICODE), 'sdgs' => implode(',', $sdgSel), 'proof_link' => $link];
-        if ($file) {
-            $name = bin2hex(random_bytes(16)) . '.' . $file['ext'];
-            if (!is_dir($CFG['upload_dir'])) mkdir($CFG['upload_dir'], 0775, true);
-            move_uploaded_file($file['tmp_name'], $CFG['upload_dir'] . '/' . $name);
-            $row += ['proof_file' => $name, 'proof_name' => mb_substr(basename($file['name']), 0, 200), 'proof_hash' => hash_file('sha256', $CFG['upload_dir'] . '/' . $name)];
-        }
+        if ($file) $row += store_proof((string)file_get_contents($file['tmp_name']), $file['name'], $file['ext']);
         if ($existing) $row['_note'] = trim($_POST['note'] ?? '');
         $id = wf_submit($u, $row, $existing);
         $s = one('SELECT * FROM submissions WHERE id=?', [$id]);

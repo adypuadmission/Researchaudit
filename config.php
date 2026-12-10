@@ -12,10 +12,12 @@ return [
     // Database: 'sqlite' works out of the box (file in /data). For MySQL set 'mysql' and fill credentials.
     'db_driver'   => getenv('DB_DRIVER') ?: 'sqlite',
     'sqlite_path' => __DIR__ . '/data/research.sqlite',
-    'mysql'       => ['host' => getenv('DB_HOST') ?: 'localhost', 'port' => (int)(getenv('DB_PORT') ?: 3306), 'dbname' => getenv('DB_NAME') ?: '', 'user' => getenv('DB_USER') ?: '', 'pass' => getenv('DB_PASS') ?: ''],
+    'mysql'       => ['ssl' => getenv('DB_SSL') === '1', 'host' => getenv('DB_HOST') ?: 'localhost', 'port' => (int)(getenv('DB_PORT') ?: 3306), 'dbname' => getenv('DB_NAME') ?: '', 'user' => getenv('DB_USER') ?: '', 'pass' => getenv('DB_PASS') ?: ''],
 
     'upload_dir'    => __DIR__ . '/uploads',
-    'max_upload_mb' => 10,
+    // Keep proof files inside the database (needed on hosts whose disk is wiped on restart, e.g. Render free).
+    'files_in_db'   => getenv('FILES_IN_DB') !== false ? getenv('FILES_IN_DB') === '1' : (getenv('DB_DRIVER') === 'mysql'),
+    'max_upload_mb' => (int)(getenv('MAX_UPLOAD_MB') ?: 5),
     'allowed_ext'   => ['pdf', 'jpg', 'jpeg', 'png'],
 
     // Working days allowed at each approval level before an item is flagged OVERDUE (SLA).
@@ -29,6 +31,9 @@ return [
     'seed_demo_data'   => getenv('DEMO_MODE') !== '0',
     'show_demo_logins' => getenv('DEMO_MODE') !== '0',
     'demo_password'    => 'Adypu@123',
+    // Initial password for the base role accounts on a clean install (set ADMIN_PASSWORD on the host).
+    'initial_password' => getenv('ADMIN_PASSWORD') ?: null,
+    'account_domain'   => getenv('ACCOUNT_DOMAIN') ?: (getenv('DEMO_MODE') === '0' ? 'adypu.edu.in' : 'adypu.demo'),
 
     // Public research showcase (approved items only) at showcase.php — visible without login.
     'public_showcase' => true,

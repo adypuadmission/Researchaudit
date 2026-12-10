@@ -17,19 +17,20 @@ function seed_base(PDO $pdo): void
     ];
     foreach ($schools as [$c, $n, $d]) insert('schools', ['code' => $c, 'name' => $n, 'departments' => $d, 'active' => 1]);
 
-    $pw = password_hash($CFG['demo_password'], PASSWORD_DEFAULT);
+    $pw = password_hash($CFG['seed_demo_data'] ? $CFG['demo_password'] : ($CFG['initial_password'] ?: $CFG['demo_password']), PASSWORD_DEFAULT);
+    $dom = $CFG['account_domain'];
     $t = now();
     $mk = fn($name, $email, $role, $sid = null, $dept = null, $desig = null, $erp = null) =>
         insert('users', ['name' => $name, 'email' => $email, 'erp_id' => $erp, 'password_hash' => $pw, 'role' => $role, 'school_id' => $sid,
             'department' => $dept, 'designation' => $desig, 'active' => 1, 'created_at' => $t]);
 
-    $mk('System Administrator', 'admin@adypu.demo', 'admin', null, null, 'Administrator', 'ADM001');
-    $mk('IQAC Coordinator', 'iqac@adypu.demo', 'iqac', null, 'IQAC', 'Director – IQAC', 'IQAC01');
-    $mk('University Research Dean', 'urd@adypu.demo', 'urd', null, 'Research & Development', 'Dean – Research', 'URD01');
+    $mk('System Administrator', "admin@$dom", 'admin', null, null, 'Administrator', 'ADM001');
+    $mk('IQAC Coordinator', "iqac@$dom", 'iqac', null, 'IQAC', 'Director – IQAC', 'IQAC01');
+    $mk('University Research Dean', "urd@$dom", 'urd', null, 'Research & Development', 'Dean – Research', 'URD01');
     foreach (all('SELECT * FROM schools') as $s) {
         $c = strtolower($s['code']);
-        $mk("Research Head – {$s['code']}", "srh.$c@adypu.demo", 'srh', $s['id'], null, 'School Research Coordinator', 'SRH' . $s['code']);
-        $mk("Dean – {$s['name']}", "dean.$c@adypu.demo", 'dean', $s['id'], null, 'Dean', 'DEAN' . $s['code']);
+        $mk("Research Head – {$s['code']}", "srh.$c@$dom", 'srh', $s['id'], null, 'School Research Coordinator', 'SRH' . $s['code']);
+        $mk("Dean – {$s['name']}", "dean.$c@$dom", 'dean', $s['id'], null, 'Dean', 'DEAN' . $s['code']);
     }
     audit('SYSTEM_INITIALISED', 'system', 0, ['schools' => count($schools), 'note' => 'Schema created and role accounts seeded'], ['id' => 0, 'name' => 'system', 'role' => 'system']);
 }
@@ -113,17 +114,16 @@ function seed_demo(): void
         if ($ev === 'submit') {
             $u = $x; $ptype = $types[$k % count($types)];
             $title = $titles[$k % count($titles)];
-            if ($k >= count($titles)) $title = ['A Comparative Study of ', 'Towards Scalable ', 'An Empirical Evaluation of '][$k % 3] . lcfirst($title) . [' in Maharashtra', ' for Indian Universities', ': Field Evidence from Pune'][$k % 3];
+            if ($k >= count($titles)) $title = ['A Comparative Study of ', 'Towards Scalable ', 'An Empirical Evaluation of ', 'Deploying '][intdiv($k, count($titles)) % 3] . lcfirst($title) . [' in Maharashtra', ' for Indian Universities', ': Field Evidence from Pune'][($k + intdiv($k, count($titles))) % 3];
             if ($k === 30) $title = $titles[2]; // deliberate co-author duplicate for the demo
             $data = demo_fields($ptype, $title, $u, $ts, $venues, $publishers);
             if ($k === 48) { $data['journal'] = 'International Journal of Universal Research & Technology'; $data['publisher'] = 'Rapid Global Publications'; $data['quartile'] = 'Not ranked'; }
             $pdf = "%PDF-1.4\n% Demo proof for: $title\n";
-            $fname = bin2hex(random_bytes(12)) . '.pdf';
-            file_put_contents("$dir/$fname", $pdf);
+            $proof = store_proof($pdf, 'proof_' . ($k + 1) . '.pdf', 'pdf');
             $ay = date('n', $t) >= 6 ? date('Y', $t) . '-' . date('y', $t + 365 * 86400) : (date('Y', $t) - 1) . '-' . date('y', $t);
             $row = ['school_id' => $u['school_id'], 'department' => $u['department'], 'ay' => $ay, 'ptype' => $ptype] + build_row($ptype, $data) + [
                 'data' => json_encode($data, JSON_UNESCAPED_UNICODE), 'sdgs' => implode(',', array_rand(array_flip([4, 9, 3, 11, 8, 13]), 2)),
-                'proof_file' => $fname, 'proof_name' => 'proof_' . ($k + 1) . '.pdf', 'proof_hash' => hash('sha256', $pdf),
+                'proof_file' => $proof['proof_file'], 'proof_name' => $proof['proof_name'], 'proof_hash' => $proof['proof_hash'],
                 'proof_link' => mt_rand(0, 3) ? 'https://drive.google.com/demo-proof-' . ($k + 1) : '',
             ];
             $ids[$k] = wf_submit($u, $row, null, $ts);

@@ -8,6 +8,7 @@ require_once __DIR__ . '/fields.php';
 require_once __DIR__ . '/plus.php';
 
 if (session_status() === PHP_SESSION_NONE) {
+    if (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https') $_SERVER['HTTPS'] = 'on'; // behind Render / proxies
     session_name('ADYPURW');
     session_set_cookie_params([
         'httponly' => true, 'samesite' => 'Lax',
@@ -62,7 +63,13 @@ function db(): PDO
     if ($pdo) return $pdo;
     if ($CFG['db_driver'] === 'mysql') {
         $m = $CFG['mysql'];
-        $pdo = new PDO("mysql:host={$m['host']};port={$m['port']};dbname={$m['dbname']};charset=utf8mb4", $m['user'], $m['pass']);
+        $opt = [];
+        if (!empty($m['ssl'])) {
+            foreach (['/etc/ssl/certs/ca-certificates.crt', '/etc/pki/tls/certs/ca-bundle.crt', '/etc/ssl/cert.pem'] as $ca) if (is_file($ca)) { $opt[PDO::MYSQL_ATTR_SSL_CA] = $ca; break; }
+            $opt[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = true;
+        }
+        $pdo = new PDO("mysql:host={$m['host']};port={$m['port']};dbname={$m['dbname']};charset=utf8mb4", $m['user'], $m['pass'], $opt);
+        $pdo->exec("SET time_zone = '+05:30'");
     } else {
         $dir = dirname($CFG['sqlite_path']);
         if (!is_dir($dir)) mkdir($dir, 0775, true);
@@ -109,11 +116,11 @@ function ensure_schema(PDO $pdo): bool
             role VARCHAR(20) NOT NULL, school_id INT NULL, department VARCHAR(150), designation VARCHAR(120), active INT DEFAULT 1,
             created_at VARCHAR(20), last_login VARCHAR(20))$T",
         "CREATE TABLE submissions (id $PK, ref_no VARCHAR(60) UNIQUE, user_id INT NOT NULL, school_id INT NOT NULL, department VARCHAR(150),
-            ay VARCHAR(10), ptype VARCHAR(20), title TEXT, venue TEXT, authors TEXT, pub_date VARCHAR(20), indexing VARCHAR(60), quartile VARCHAR(20),
-            doi VARCHAR(255), data TEXT, sdgs VARCHAR(100), proof_file VARCHAR(255), proof_name VARCHAR(255), proof_hash VARCHAR(64), proof_link TEXT,
+            ay VARCHAR(10), ptype VARCHAR(20), title TEXT, venue TEXT, authors TEXT, pub_date VARCHAR(20), indexing VARCHAR(255), quartile VARCHAR(60),
+            doi TEXT, data TEXT, sdgs VARCHAR(100), proof_file VARCHAR(255), proof_name VARCHAR(255), proof_hash VARCHAR(64), proof_link TEXT,
             status VARCHAR(20) NOT NULL, current_level INT NOT NULL DEFAULT 1, returned_from INT NULL, version INT DEFAULT 1,
-            dup_of VARCHAR(255), score INT DEFAULT 0, created_at VARCHAR(20), updated_at VARCHAR(20), stage_since VARCHAR(20), final_at VARCHAR(20))$T",
-        "CREATE TABLE actions (id $PK, submission_id INT NOT NULL, level INT, actor_id INT, actor_name VARCHAR(150), actor_role VARCHAR(20),
+            dup_of TEXT, score INT DEFAULT 0, created_at VARCHAR(20), updated_at VARCHAR(20), stage_since VARCHAR(20), final_at VARCHAR(20))$T",
+        "CREATE TABLE actions (id $PK, submission_id INT NOT NULL, level INT, actor_id INT, actor_name VARCHAR(255), actor_role VARCHAR(20),
             action VARCHAR(30), comment TEXT, checklist TEXT, from_stage VARCHAR(20), to_stage VARCHAR(20), created_at VARCHAR(20), ip VARCHAR(64))$T",
         "CREATE TABLE versions (id $PK, submission_id INT NOT NULL, version INT, snapshot TEXT, by_user INT, created_at VARCHAR(20))$T",
         "CREATE TABLE notifications (id $PK, user_id INT, submission_id INT, message TEXT, is_read INT DEFAULT 0, created_at VARCHAR(20))$T",
@@ -226,7 +233,7 @@ function audit(string $event, string $entity = '', int $entityId = 0, array $det
     $actor = $actor ?? user();
     $prev = val('SELECT hash FROM audit_log ORDER BY id DESC LIMIT 1') ?? str_repeat('0', 64);
     $r = [
-        'ts' => $ts ?? now(), 'user_id' => (int)($actor['id'] ?? 0), 'user_name' => $actor['name'] ?? 'system',
+        'ts' => $ts ?? now(), 'user_id' => (int)($actor['id'] ?? 0), 'user_name' => mb_substr((string)($actor['name'] ?? 'system'), 0, 150),
         'role' => $actor['role'] ?? 'system', 'event' => $event, 'entity' => $entity, 'entity_id' => $entityId,
         'details' => json_encode($details, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
         'ip' => ip(), 'ua' => substr($_SERVER['HTTP_USER_AGENT'] ?? 'cli', 0, 255), 'prev_hash' => $prev,
@@ -345,10 +352,10 @@ function score_chip(int $sc): string
     return '<span class="score ' . $c . '" title="Audit-readiness score">' . $sc . '</span>';
 }
 function norm_title(string $t): string { return trim(preg_replace('/[^a-z0-9 ]+/', '', preg_replace('/\s+/', ' ', strtolower($t)))); }
-function find_duplicates(string $title, string $doi, int $excludeId = 0): array
+function find_duplicates(string $title, string $doi, int $excludeId = 0, string $ptype = ''): array
 {
     $hits = []; $nt = norm_title($title); $doi = strtolower(trim($doi));
-    foreach (all("SELECT id, ref_no, title, doi FROM submissions WHERE id<>? AND status NOT IN ('REJECTED','WITHDRAWN')", [$excludeId]) as $r) {
+    foreach (all("SELECT id, ref_no, title, doi FROM submissions WHERE id<>? AND ptype=? AND status NOT IN ('REJECTED','WITHDRAWN')", [$excludeId, $ptype]) as $r) {
         $same = $doi !== '' && strlen($doi) > 6 && strtolower(trim((string)$r['doi'])) === $doi;
         similar_text($nt, norm_title((string)$r['title']), $pct);
         if ($same || $pct >= 88) $hits[] = $r['ref_no'];
@@ -439,8 +446,8 @@ function wf_submit(array $actor, array $row, ?array $existing = null, ?string $t
     global $CFG;
     $ts = $ts ?? now();
     $note = (string)($row['_note'] ?? ''); unset($row['_note']);
-    $dups = find_duplicates((string)($row['title'] ?? $existing['title'] ?? ''), (string)($row['doi'] ?? $existing['doi'] ?? ''), (int)($existing['id'] ?? 0));
-    $row['dup_of'] = $dups ? implode(', ', $dups) : null;
+    $dups = find_duplicates((string)($row['title'] ?? $existing['title'] ?? ''), (string)($row['doi'] ?? $existing['doi'] ?? ''), (int)($existing['id'] ?? 0), (string)($row['ptype'] ?? $existing['ptype'] ?? ''));
+    $row['dup_of'] = $dups ? implode(', ', array_slice($dups, 0, 5)) . (count($dups) > 5 ? ' +' . (count($dups) - 5) . ' more' : '') : null;
     $wd = isset($row['data']) ? (json_decode($row['data'], true) ?: []) : (json_decode($existing['data'] ?? '{}', true) ?: []);
     $row['watch_flag'] = watch_check($wd);
     if (!$existing) {
@@ -490,6 +497,7 @@ function avg(array $a): float { return $a ? array_sum($a) / count($a) : 0.0; }
 function app_secret(): string
 {
     global $CFG;
+    if ($env = getenv('APP_SECRET')) return $env;
     $f = dirname($CFG['sqlite_path']) . '/secret.key';
     if (!is_file($f)) { if (!is_dir(dirname($f))) mkdir(dirname($f), 0775, true); file_put_contents($f, bin2hex(random_bytes(32))); }
     return trim((string)file_get_contents($f));
