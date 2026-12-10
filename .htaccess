@@ -1,4 +1,4 @@
 Options -Indexes
-<FilesMatch "\.(sqlite|sqlite-wal|sqlite-shm|md)$">
+<FilesMatch "(\.(sqlite|sqlite-wal|sqlite-shm|md|yaml|yml|key)|^Dockerfile|^\.git.*)$">
   Require all denied
 </FilesMatch>

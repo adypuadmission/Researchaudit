@@ -1,3 +1,9 @@
 .git
+.gitignore
+.dockerignore
+Dockerfile
+render.yaml
+README.md
 data/*.sqlite*
 data/secret.key
+uploads/*.pdf
