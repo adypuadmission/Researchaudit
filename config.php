@@ -33,6 +33,7 @@ return [
     'demo_password'    => 'Adypu@123',
     // Initial password for the base role accounts on a clean install (set ADMIN_PASSWORD on the host).
     'initial_password' => getenv('ADMIN_PASSWORD') ?: null,
+    'admin_email'      => getenv('ADMIN_EMAIL') ?: null,   // login of the administrator account
     'account_domain'   => getenv('ACCOUNT_DOMAIN') ?: (getenv('DEMO_MODE') === '0' ? 'adypu.edu.in' : 'adypu.demo'),
 
     // Public research showcase (approved items only) at showcase.php — visible without login.

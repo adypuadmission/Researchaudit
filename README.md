@@ -68,7 +68,7 @@ At every level the reviewer can:
    `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS` and `ADMIN_PASSWORD` (the first password for all role accounts).
    `APP_SECRET` is generated for you, and `DEMO_MODE=0` starts the portal clean.
 3. Tables are created on the first visit. Proof files are stored inside MySQL (`FILES_IN_DB=1`), so nothing is lost when Render restarts the free instance.
-4. Sign in as `admin@adypu.edu.in` with `ADMIN_PASSWORD`, change it under **My account**, then rename the role accounts (`iqac@`, `urd@`, `srh.<school>@`, `dean.<school>@adypu.edu.in`) to the real people and add faculty.
+4. Sign in as the `ADMIN_EMAIL` account (here `associatedeanacademic@adypu.edu.in`) with `ADMIN_PASSWORD`, change it under **My account**, then rename the role accounts (`iqac@`, `urd@`, `srh.<school>@`, `dean.<school>@adypu.edu.in`) to the real people and add faculty.
 
 Free-plan notes: the service sleeps after 15 minutes without visits, and the first visit after that takes about a minute. Every push to `main` redeploys automatically.
 
@@ -79,6 +79,7 @@ Free-plan notes: the service sleeps after 15 minutes without visits, and the fir
 | `ADMIN_PASSWORD` | First password of the base role accounts (clean mode) |
 | `APP_SECRET` | Signs certificate verification codes, so keep it unchanged |
 | `FILES_IN_DB`, `MAX_UPLOAD_MB` | Store proofs in MySQL; maximum proof size (default 5 MB) |
+| `ADMIN_EMAIL` | Login email of the administrator account |
 | `ACCOUNT_DOMAIN` | Email domain of the base role accounts (default `adypu.edu.in`) |
 
 ## Install (fast-page.org / any PHP host)

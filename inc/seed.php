@@ -24,7 +24,7 @@ function seed_base(PDO $pdo): void
         insert('users', ['name' => $name, 'email' => $email, 'erp_id' => $erp, 'password_hash' => $pw, 'role' => $role, 'school_id' => $sid,
             'department' => $dept, 'designation' => $desig, 'active' => 1, 'created_at' => $t]);
 
-    $mk('System Administrator', "admin@$dom", 'admin', null, null, 'Administrator', 'ADM001');
+    $mk($CFG['admin_email'] ? 'Associate Dean – Academics (Administrator)' : 'System Administrator', strtolower($CFG['admin_email'] ?: "admin@$dom"), 'admin', null, null, 'Administrator', 'ADM001');
     $mk('IQAC Coordinator', "iqac@$dom", 'iqac', null, 'IQAC', 'Director – IQAC', 'IQAC01');
     $mk('University Research Dean', "urd@$dom", 'urd', null, 'Research & Development', 'Dean – Research', 'URD01');
     foreach (all('SELECT * FROM schools') as $s) {

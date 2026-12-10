@@ -24,6 +24,8 @@ services:
         sync: false
       - key: DB_PASS
         sync: false
+      - key: ADMIN_EMAIL        # administrator login
+        value: associatedeanacademic@adypu.edu.in
       - key: ADMIN_PASSWORD     # first password for admin / IQAC / deans / research heads
         sync: false
       - key: APP_SECRET         # signs certificate verification codes
