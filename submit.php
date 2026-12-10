@@ -30,6 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $v = $vals[$k] ?? '';
         if ($req && $v === '') $errors[] = "$label is required.";
         if ($v !== '' && $opts && !in_array($v, $opts, true)) $errors[] = "$label has an invalid value.";
+        if ($v !== '' && $in === 'number' && (!is_numeric($v) || $v < 0)) $errors[] = "$label must be a number (no commas or ₹ sign).";
         $vals[$k] = mb_substr($v, 0, 1000);
     }
     if (empty($_POST['declare'])) $errors[] = 'Please accept the declaration.';
@@ -49,13 +50,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif (!$existing) $errors[] = 'Upload the proof document (first page / acceptance / certificate).';
 
     if (!$errors) {
-        $map = $t['map'];
-        $row = [
-            'school_id' => $u['school_id'], 'department' => $dept, 'ay' => $ay, 'ptype' => $ptype,
-            'title' => $vals[$map['title']] ?? '', 'venue' => $vals[$map['venue']] ?? '', 'authors' => $vals[$map['authors']] ?? '',
-            'pub_date' => $vals[$map['date']] ?? '', 'indexing' => $vals[$map['indexing']] ?? '', 'quartile' => $vals[$map['quartile'] ?? ''] ?? '',
-            'doi' => $vals[$map['doi']] ?? '', 'data' => json_encode($vals, JSON_UNESCAPED_UNICODE), 'sdgs' => implode(',', $sdgSel), 'proof_link' => $link,
-        ];
+        $row = ['school_id' => $u['school_id'], 'department' => $dept, 'ay' => $ay, 'ptype' => $ptype] + build_row($ptype, $vals)
+             + ['data' => json_encode($vals, JSON_UNESCAPED_UNICODE), 'sdgs' => implode(',', $sdgSel), 'proof_link' => $link];
         if ($file) {
             $name = bin2hex(random_bytes(16)) . '.' . $file['ext'];
             if (!is_dir($CFG['upload_dir'])) mkdir($CFG['upload_dir'], 0775, true);
@@ -72,7 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-page_head($existing ? 'Revise & resubmit · ' . $existing['ref_no'] : 'New publication submission');
+page_head($existing ? 'Revise & resubmit · ' . $existing['ref_no'] : 'New research record');
 if ($existing) {
     $last = one("SELECT * FROM actions WHERE submission_id=? AND action='RETURN_FACULTY' ORDER BY id DESC LIMIT 1", [$existing['id']]);
     if ($last) echo '<div class="alert"><b>Returned by ' . e(LEVELS[(int)$last['level']]['label']) . ' (' . e($last['actor_name']) . ') on ' . fmt_date($last['created_at'], true) . ':</b><br>' . nl2br(e($last['comment'])) . '</div>';
@@ -100,16 +96,19 @@ if ($errors) echo '<div class="flash err">' . implode('<br>', array_map('e', $er
 </div>
 
 <div class="card">
-  <div class="card-h"><h2>2. Type of publication</h2><small>The fields below change to match.</small></div>
-  <div class="types">
-  <?php foreach ($types as $k => $t): ?>
-    <label><input type="radio" name="ptype" value="<?= $k ?>" <?= $ptype === $k ? 'checked' : '' ?>><span><?= $t['icon'] ?> <b><?= e($t['label']) ?></b><br><small><?= count($t['fields']) ?> fields</small></span></label>
+  <div class="card-h"><h2>2. What are you reporting?</h2><small>Publications, IPR, funding, consultancy and every other research parameter. The fields below change to match.</small></div>
+  <?php foreach (TYPE_GROUPS as $gk => [$gl, $gi]): ?>
+  <div style="margin:.4rem 0 .9rem"><b style="font-size:.85rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em"><?= $gi ?> <?= e($gl) ?></b>
+  <div class="types" style="margin-top:.4rem">
+  <?php foreach (types_in($gk) as $k): $t = $types[$k]; ?>
+    <label><input type="radio" name="ptype" value="<?= $k ?>" data-group="<?= $gk ?>" <?= $ptype === $k ? 'checked' : '' ?>><span><?= $t['icon'] ?> <b><?= e($t['label']) ?></b><br><small><?= count($t['fields']) ?> fields</small></span></label>
   <?php endforeach; ?>
-  </div>
+  </div></div>
+  <?php endforeach; ?>
 </div>
 
 <div class="card">
-  <div class="card-h"><h2>3. Details</h2><small>From the IQAC format. Fields with <i style="color:var(--bad)">*</i> are required.</small></div>
+  <div class="card-h"><h2>3. Details</h2><small>IQAC / NAAC format. Amounts in ₹ without commas. Fields with <i style="color:var(--bad)">*</i> are required.</small></div>
   <?php foreach ($types as $k => $t): ?>
   <div data-type="<?= $k ?>" <?= $ptype === $k ? '' : 'hidden' ?>>
     <div class="fgrid">
@@ -121,7 +120,7 @@ if ($errors) echo '<div class="flash err">' . implode('<br>', array_map('e', $er
       <?php elseif ($in === 'textarea'): ?>
         <textarea name="<?= $nm ?>" placeholder="<?= e($ph) ?>" <?= $r ?>><?= e($v) ?></textarea>
       <?php else: ?>
-        <input type="<?= $in ?>" name="<?= $nm ?>" value="<?= e($v) ?>" placeholder="<?= e($ph) ?>" <?= $r ?>>
+        <input type="<?= $in ?>" name="<?= $nm ?>" value="<?= e($v) ?>" placeholder="<?= e($ph) ?>" <?= $in === 'number' ? 'min="0" step="any"' : '' ?> <?= $r ?>>
       <?php endif; ?>
       </label>
     <?php endforeach; ?>
@@ -135,7 +134,7 @@ if ($errors) echo '<div class="flash err">' . implode('<br>', array_map('e', $er
 </div>
 
 <div class="card">
-  <div class="card-h"><h2>4. Proof</h2><small>PDF / JPG / PNG, max <?= (int)$CFG['max_upload_mb'] ?> MB. A SHA-256 fingerprint is recorded for audit.</small></div>
+  <div class="card-h"><h2>4. Proof</h2><small>First page, certificate, sanction letter, agreement or invoice · PDF / JPG / PNG, max <?= (int)$CFG['max_upload_mb'] ?> MB. A SHA-256 fingerprint is recorded for audit.</small></div>
   <div class="fgrid">
     <label class="f"><span>Proof file <?= $existing ? '(leave empty to keep the current file)' : '<i>*</i>' ?></span><input type="file" name="proof_file" accept=".pdf,.jpg,.jpeg,.png" <?= $existing ? '' : 'required' ?>>
       <?php if ($existing && $existing['proof_name']): ?><small>Current: <?= e($existing['proof_name']) ?> · <span class="chain"><?= e(substr($existing['proof_hash'], 0, 16)) ?>…</span></small><?php endif; ?></label>
@@ -149,7 +148,7 @@ if ($errors) echo '<div class="flash err">' . implode('<br>', array_map('e', $er
     <button class="btn primary"><?= $existing ? '🔁 Resubmit for approval' : '📤 Submit for approval' ?></button>
     <a class="btn" href="<?= $existing ? 'view.php?id=' . $existing['id'] : 'list.php' ?>">Cancel</a>
   </div>
-  <p class="muted" style="margin:.8rem 0 0">Route: <b>School Research Head</b> → <b>School Dean</b> → <b>University Research Dean</b> → <b>IQAC</b>. You will be notified at every step.</p>
+  <p class="muted" style="margin:.8rem 0 0">Every record type follows the same route: <b>School Research Head</b> → <b>School Dean</b> → <b>University Research Dean</b> → <b>IQAC</b>. You will be notified at every step.</p>
 </div>
 </form>
 <?php page_foot();

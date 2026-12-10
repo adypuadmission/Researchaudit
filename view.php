@@ -64,7 +64,7 @@ page_head($s['ref_no']);
 <div class="card">
   <div class="card-h">
     <div>
-      <div class="ref"><?= e($s['ref_no']) ?> · v<?= (int)$s['version'] ?> · <?= $t['icon'] ?> <?= e($t['label']) ?></div>
+      <div class="ref"><?= e($s['ref_no']) ?> · v<?= (int)$s['version'] ?> · <?= $t['icon'] ?> <?= e($t['label']) ?> · <?= e(TYPE_GROUPS[$t['group'] ?? 'pub'][0]) ?><?= (float)$s['amount'] > 0 ? ' · <b style="color:var(--ok)">' . inr($s['amount']) . '</b>' : '' ?></div>
       <h2 style="font-size:1.25rem;margin:.2rem 0"><?= e($s['title']) ?></h2>
       <div class="muted"><?= e($s['fac_name']) ?> (<?= e($s['erp_id']) ?>) · <?= e($sc['name']) ?> · <?= e($s['department']) ?> · AY <?= e($s['ay']) ?></div>
     </div>
@@ -151,10 +151,10 @@ if ($seg): ?>
     <div class="card">
       <h2>Publication details</h2>
       <dl class="kv">
-        <?php foreach ($t['fields'] as $k => [$label]): $v = $data[$k] ?? ''; ?>
-          <dt><?= e($label) ?></dt><dd><?= $v === '' ? '<span class="muted">—</span>' : (preg_match('~^https?://~', $v) ? '<a href="' . e($v) . '" target="_blank" rel="noopener">' . e($v) . '</a>' : e($v)) ?></dd>
+        <?php foreach ($t['fields'] as $k => [$label, $fin]): $v = $data[$k] ?? ''; ?>
+          <dt><?= e($label) ?></dt><dd><?= $v === '' ? '<span class="muted">—</span>' : ($fin === 'number' && str_contains($label, '₹') ? '<b>' . inr($v) . '</b> <small class="muted">(' . e(number_format((float)$v)) . ')</small>' : (preg_match('~^https?://~', $v) ? '<a href="' . e($v) . '" target="_blank" rel="noopener">' . e($v) . '</a>' : e($v)) )?></dd>
         <?php endforeach; ?>
-        <dt>Citation (IEEE)</dt><dd style="font-size:.88rem"><?= cite($s) ?></dd>
+        <dt><?= is_pub($s['ptype']) ? 'Citation (IEEE)' : 'Summary line' ?></dt><dd style="font-size:.88rem"><?= cite($s) ?></dd>
         <dt>SDG linkage</dt><dd><?= $s['sdgs'] ? e(implode(', ', array_map(fn($n) => "SDG $n – " . SDGS[(int)$n], explode(',', $s['sdgs'])))) : '—' ?></dd>
       </dl>
     </div>

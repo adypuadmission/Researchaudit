@@ -20,7 +20,7 @@ page_head($u['role'] === 'faculty' ? 'My submissions' : 'All submissions in my s
   <form class="filters" method="get">
     <label>Search<input name="q" value="<?= e($f['q']) ?>" placeholder="Title, ref, faculty, DOI"></label>
     <label>Academic year<select name="ay"><option value="">All</option><?php foreach (academic_years() as $ay): ?><option <?= $f['ay'] === $ay ? 'selected' : '' ?>><?= $ay ?></option><?php endforeach; ?></select></label>
-    <label>Type<select name="ptype"><option value="">All</option><?php foreach (pub_types() as $k => $t): ?><option value="<?= $k ?>" <?= $f['ptype'] === $k ? 'selected' : '' ?>><?= e($t['label']) ?></option><?php endforeach; ?></select></label>
+    <label>Type<select name="ptype"><option value="">All</option><?php foreach (TYPE_GROUPS as $gk => [$gl]): ?><optgroup label="<?= e($gl) ?>"><?php foreach (types_in($gk) as $k): ?><option value="<?= $k ?>" <?= $f['ptype'] === $k ? 'selected' : '' ?>><?= e(pub_label($k)) ?></option><?php endforeach; ?></optgroup><?php endforeach; ?></select></label>
     <label>Stage<select name="stage"><option value="">All</option>
       <?php foreach (['PENDING' => 'Pending (any level)', 'L1' => 'Pending · Research Head', 'L2' => 'Pending · Dean', 'L3' => 'Pending · Univ. Research Dean', 'L4' => 'Pending · IQAC', 'OVERDUE' => 'Overdue (past SLA)', 'RETURNED' => 'Returned', 'APPROVED' => 'Approved', 'REJECTED' => 'Rejected'] as $k => $lab): ?>
         <option value="<?= $k ?>" <?= $f['stage'] === $k ? 'selected' : '' ?>><?= $lab ?></option><?php endforeach; ?></select></label>
@@ -33,11 +33,11 @@ page_head($u['role'] === 'faculty' ? 'My submissions' : 'All submissions in my s
   <div class="card-h"><h2><?= count($rows) ?> record(s)</h2><?php if ($u['role'] === 'faculty'): ?><a class="btn primary" href="submit.php">➕ New submission</a><?php endif; ?></div>
   <?php if (!$rows): ?><div class="empty">No records match these filters.</div><?php else: ?>
   <div class="tbl-wrap"><table>
-    <tr><th>Ref / Publication</th><?php if ($u['role'] !== 'faculty'): ?><th>Faculty</th><th>School</th><?php endif; ?><th>Type</th><th>Indexing</th><th>AY</th><th>Progress</th><th>Status</th><th>Score</th></tr>
+    <tr><th>Ref / Publication</th><?php if ($u['role'] !== 'faculty'): ?><th>Faculty</th><th>School</th><?php endif; ?><th>Type</th><th>Indexing / Status</th><th>AY</th><th>Progress</th><th>Status</th><th>Score</th></tr>
     <?php foreach ($rows as $s): ?>
     <tr><td><a class="t-title" href="view.php?id=<?= $s['id'] ?>"><?= e(mb_strimwidth($s['title'], 0, 80, '…')) ?></a><div class="ref"><?= e($s['ref_no']) ?></div><?= $s['dup_of'] ? '<span class="badge b-dup">Possible duplicate</span>' : '' ?></td>
       <?php if ($u['role'] !== 'faculty'): ?><td><?= e($s['fac']) ?><div class="ref"><?= e($s['department']) ?></div></td><td><?= e(school((int)$s['school_id'])['code']) ?></td><?php endif; ?>
-      <td><?= e(pub_label($s['ptype'])) ?></td><td><?= e($s['indexing']) ?><?= $s['quartile'] ? ' · ' . e($s['quartile']) : '' ?></td><td><?= e($s['ay']) ?></td>
+      <td><?= e(pub_label($s['ptype'])) ?></td><td><?= e($s['indexing']) ?><?= $s['quartile'] ? ' · ' . e($s['quartile']) : '' ?><?= (float)$s['amount'] > 0 ? '<br><b style="color:var(--ok)">' . inr($s['amount']) . '</b>' : '' ?></td><td><?= e($s['ay']) ?></td>
       <td><?= progress_bar($s) ?></td><td><?= status_badge($s) ?></td><td><?= score_chip((int)$s['score']) ?></td></tr>
     <?php endforeach; ?>
   </table></div><?php endif; ?>

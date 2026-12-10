@@ -57,6 +57,9 @@ function seed_demo(): void
         $email = 'faculty' . ($i + 1) . '@adypu.demo';
         $id = insert('users', ['name' => $name, 'email' => $email, 'erp_id' => 'SE' . (1800 + $i), 'password_hash' => $pw, 'role' => 'faculty',
             'school_id' => $sid, 'department' => $dept, 'designation' => 'Assistant Professor', 'active' => 1, 'created_at' => now()]);
+        $gc = mt_rand(40, 1400);
+        update('users', ['orcid' => sprintf('0000-000%d-%04d-%04d', mt_rand(1, 3), mt_rand(1000, 9999), mt_rand(1000, 9999)), 'scopus_id' => (string)mt_rand(57000000000, 58999999999),
+            'scopus_h' => (string)mt_rand(2, 14), 'scopus_cites' => (string)(int)($gc * .6), 'gs_h' => (string)mt_rand(4, 20), 'gs_i10' => (string)mt_rand(2, 30), 'gs_cites' => (string)$gc, 'metrics_updated' => now()], $id);
         $users[] = one('SELECT * FROM users WHERE id=?', [$id]);
     }
     $titles = [
@@ -74,7 +77,7 @@ function seed_demo(): void
     ];
     $venues = ['IEEE Access', 'Scientific Reports', 'Multimedia Tools and Applications', 'Journal of Cleaner Production', 'Computers & Security', 'Indian Journal of Law and Technology', 'Journal of Business Research', 'Materials Today: Proceedings'];
     $publishers = ['IEEE', 'Springer Nature', 'Elsevier', 'Taylor & Francis', 'Wiley', 'CRC Press'];
-    $types = ['journal', 'journal', 'journal', 'journal', 'conf', 'conf', 'conf', 'chapter', 'book', 'patent', 'patent', 'copyright'];
+    $types = ['journal', 'journal', 'journal', 'conf', 'conf', 'chapter', 'book', 'patent', 'patent', 'copyright', 'design', 'project', 'project', 'consultancy', 'training', 'phd', 'phd', 'award', 'talk', 'editorial', 'event', 'mou', 'mou', 'startup'];
     $cmtFwd = ['Details verified against Scopus. Forwarded.', 'Verified affiliation and proof. Recommended.', 'All good. Recommended for approval.', 'Checked indexing on SJR. Forwarded.', ''];
     $cmtRet = ['Please upload the first page showing ADYPU affiliation.', 'DOI link is not resolving — please correct.', 'Quartile mismatch with SJR 2025 — please verify and update.', 'Proof file is unreadable; re-upload a clear PDF.'];
     $cmtPrev = ['Please re-verify indexing; journal appears discontinued in Scopus.', 'School-level verification checklist incomplete.'];
@@ -82,7 +85,7 @@ function seed_demo(): void
 
     /* plan every item's timeline, then execute all events in global time order so the audit chain is chronological */
     $events = [];
-    $N = 42; $now = time();
+    $N = 84; $now = time();
     for ($k = 0; $k < $N; $k++) {
         $u = $users[$k % count($users)];
         if ($k >= count($users) && mt_rand(0, 2) === 0) $u = $users[mt_rand(0, 3)]; // engineering a bit busier
@@ -113,16 +116,12 @@ function seed_demo(): void
             if ($k >= count($titles)) $title = ['A Comparative Study of ', 'Towards Scalable ', 'An Empirical Evaluation of '][$k % 3] . lcfirst($title) . [' in Maharashtra', ' for Indian Universities', ': Field Evidence from Pune'][$k % 3];
             if ($k === 30) $title = $titles[2]; // deliberate co-author duplicate for the demo
             $data = demo_fields($ptype, $title, $u, $ts, $venues, $publishers);
-            if ($k === 36) { $data['journal'] = 'International Journal of Universal Research & Technology'; $data['publisher'] = 'Rapid Global Publications'; $data['quartile'] = 'Not ranked'; }
+            if ($k === 48) { $data['journal'] = 'International Journal of Universal Research & Technology'; $data['publisher'] = 'Rapid Global Publications'; $data['quartile'] = 'Not ranked'; }
             $pdf = "%PDF-1.4\n% Demo proof for: $title\n";
             $fname = bin2hex(random_bytes(12)) . '.pdf';
             file_put_contents("$dir/$fname", $pdf);
-            $map = pub_type($ptype)['map'];
             $ay = date('n', $t) >= 6 ? date('Y', $t) . '-' . date('y', $t + 365 * 86400) : (date('Y', $t) - 1) . '-' . date('y', $t);
-            $row = [
-                'school_id' => $u['school_id'], 'department' => $u['department'], 'ay' => $ay, 'ptype' => $ptype,
-                'title' => $data[$map['title']], 'venue' => $data[$map['venue']] ?? '', 'authors' => $data[$map['authors']] ?? '', 'pub_date' => $data[$map['date']] ?? '',
-                'indexing' => $data[$map['indexing']] ?? '', 'quartile' => $data[$map['quartile'] ?? ''] ?? '', 'doi' => $data[$map['doi']] ?? '',
+            $row = ['school_id' => $u['school_id'], 'department' => $u['department'], 'ay' => $ay, 'ptype' => $ptype] + build_row($ptype, $data) + [
                 'data' => json_encode($data, JSON_UNESCAPED_UNICODE), 'sdgs' => implode(',', array_rand(array_flip([4, 9, 3, 11, 8, 13]), 2)),
                 'proof_file' => $fname, 'proof_name' => 'proof_' . ($k + 1) . '.pdf', 'proof_hash' => hash('sha256', $pdf),
                 'proof_link' => mt_rand(0, 3) ? 'https://drive.google.com/demo-proof-' . ($k + 1) : '',
@@ -163,12 +162,47 @@ function demo_fields(string $ptype, string $title, array $u, string $ts, array $
     $t = pub_type($ptype); $d = [];
     $authors = $u['name'] . ', ' . ['A. Kulkarni', 'S. Rao', 'P. Deshpande', 'M. Khan'][mt_rand(0, 3)] . ', ' . ['R. Gupta', 'T. Nair', 'V. Patil'][mt_rand(0, 2)];
     foreach ($t['fields'] as $k => [$label, $in, $req, $opts]) {
-        if ($in === 'select') { $d[$k] = $k === 'affiliation' ? (mt_rand(0, 9) ? 'Yes' : 'No') : $opts[mt_rand(0, count($opts) - 1)]; continue; }
+        if ($in === 'select') { $d[$k] = $k === 'affiliation' ? (mt_rand(0, 9) ? 'Yes' : 'No') : (($k === 'commercialized' && mt_rand(0, 2)) ? $opts[0] : $opts[mt_rand(0, count($opts) - 1)]); continue; }
+        if ($in === 'number') {
+            $d[$k] = match ($k) {
+                'amount_sanctioned' => (string)(mt_rand(3, 45) * 100000), 'amount_received' => '', 'amount' => (string)(mt_rand(5, 80) * 10000), 'received' => '',
+                'duration' => (string)[12, 18, 24, 36][mt_rand(0, 3)], 'participants' => (string)mt_rand(25, 140), 'reviews' => (string)mt_rand(3, 18),
+                'revenue', 'funding', 'sponsor_amount' => mt_rand(0, 2) ? '' : (string)(mt_rand(1, 20) * 25000), default => '',
+            };
+            if ($k === 'amount_received' && isset($d['amount_sanctioned'])) $d[$k] = (string)(int)($d['amount_sanctioned'] * mt_rand(30, 100) / 100);
+            if ($k === 'received' && isset($d['amount'])) $d[$k] = (string)(int)($d['amount'] * mt_rand(50, 100) / 100);
+            if ($ptype === 'award' && $k === 'amount') $d[$k] = mt_rand(0, 1) ? '25000' : '';
+            if (!$req && $d[$k] === '') continue;
+            if ($req && $d[$k] === '') $d[$k] = (string)(mt_rand(1, 10) * 50000);
+            continue;
+        }
         if ($in === 'month') { $d[$k] = substr($ts, 0, 7); continue; }
         if ($in === 'date') { $d[$k] = substr($ts, 0, 10); continue; }
         if (!$req && mt_rand(0, 2) === 0) { $d[$k] = ''; continue; }
         $d[$k] = match ($k) {
-            'title', 'chapter' => $title,
+            'title' => match ($ptype) {
+                'award' => ['Best Paper Award – IEEE ICCCNT 2026', 'Young Researcher Award', 'Recognition as Ph.D. Research Guide', 'Excellence in Research Award'][mt_rand(0, 3)],
+                'event' => ['International Conference on Smart Systems (ICSS-2026)', 'Workshop on IPR and Patent Drafting', 'FDP on Research Methodology & Scientific Writing', 'Entrepreneurship Bootcamp 2026'][mt_rand(0, 3)],
+                'mou' => ['Joint research on edge AI for smart campuses', 'Faculty and student exchange programme', 'Industry internships for final-year students', 'Shared high-performance computing lab'][mt_rand(0, 3)],
+                'startup' => ['AgriSense Analytics Pvt. Ltd.', 'MediScan AI', 'CampusPay Technologies', 'GreenGrid Energy Solutions'][mt_rand(0, 3)],
+                'training' => ['Python for Data Analytics – corporate batch', 'Cyber Security Awareness for Bank Staff', 'Leadership Development Programme for Plant Managers'][mt_rand(0, 2)],
+                'consultancy' => 'Technical consultancy: ' . lcfirst($title),
+                'design' => ['Ergonomic Smart Classroom Desk', 'Modular Solar Street-Light Housing', 'Foldable Lab Safety Shield'][mt_rand(0, 2)],
+                default => $title,
+            },
+            'chapter' => $title,
+            'pi', 'consultants', 'trainers', 'speaker', 'member', 'awardee', 'organisers', 'coordinator', 'creators' => $u['name'],
+            'founders' => $u['name'] . ', student team', 'scholar' => ['Ms. Priya Shinde', 'Mr. Akash More', 'Ms. Sana Shaikh', 'Mr. Vivek Jadhav'][mt_rand(0, 3)],
+            'copi' => ['Dr. S. Rao', 'Prof. A. Kulkarni', ''][mt_rand(0, 2)], 'applicants' => 'Ajeenkya D Y Patil University, Pune',
+            'agency' => ['DST-SERB', 'AICTE', 'ICSSR', 'DBT', 'Tata Motors CSR', 'ADYPU Seed Grant'][mt_rand(0, 5)], 'scheme' => ['CRG', 'RPS', 'IMPRINT', 'Seed Grant'][mt_rand(0, 3)],
+            'sanction_no' => 'SAN/' . mt_rand(1000, 9999) . '/2026', 'agreement_no' => 'WO-' . mt_rand(10000, 99999), 'order_no' => 'INV-' . mt_rand(1000, 9999),
+            'client' => ['Bajaj Auto Ltd.', 'Pune Municipal Corporation', 'Persistent Systems', 'Bharat Forge', 'MIDC Pune'][mt_rand(0, 4)],
+            'university' => 'Ajeenkya D Y Patil University, Pune', 'reg_no' => $ptype === 'copyright' ? 'SW-' . mt_rand(10000, 99999) . '/2026' : 'PRN' . mt_rand(100000, 999999),
+            'body' => ['IEEE', 'AICTE', 'Government of Maharashtra', 'Elsevier', 'ISTE'][mt_rand(0, 4)], 'event' => 'ICAIS 2026', 'organizer' => ['COEP Technological University', 'IIT Bombay', 'Savitribai Phule Pune University'][mt_rand(0, 2)],
+            'partner' => ['Infosys Ltd.', 'University of Twente', 'C-DAC Pune', 'KPIT Technologies', 'Deakin University'][mt_rand(0, 4)], 'incubator' => 'ADYPU Innovation & Incubation Centre',
+            'sponsor' => 'AICTE-ATAL', 'diary_no' => mt_rand(10000, 99999) . '/2026-CO/SW', 'language' => 'English', 'first_pub_year' => '2026', 'journal_issue' => mt_rand(30, 52) . '/2026',
+            'licensee' => 'Persistent Systems', 'link' => 'https://drive.google.com/demo-link', 'design_no' => 'D-' . mt_rand(400000, 499999), 'loc_class' => '06-03', 'journal_no' => mt_rand(30, 52) . '/2026',
+            'fellowship' => ['UGC-JRF', 'Institutional fellowship', ''][mt_rand(0, 2)], 'outcomes', 'deliverables' => 'Two Scopus papers, one patent filed and a working prototype.',
             'book' => 'Advances in Intelligent Systems and Applications',
             'authors', 'inventors' => $authors,
             'journal', 'conference', 'proceedings' => $venues[mt_rand(0, count($venues) - 1)],
@@ -176,9 +210,9 @@ function demo_fields(string $ptype, string $title, array $u, string $ts, array $
             'issn' => '2169-3536', 'isbn' => '978-93-' . mt_rand(1000, 9999) . '-' . mt_rand(100, 999) . '-' . mt_rand(0, 9),
             'pages' => 'pp. ' . ($p = mt_rand(10, 300)) . '–' . ($p + mt_rand(6, 14)), 'issue' => 'Issue ' . mt_rand(1, 12), 'volume' => 'Vol. ' . mt_rand(8, 15),
             'impact' => (string)(mt_rand(15, 75) / 10), 'doi' => 'https://doi.org/10.' . mt_rand(1000, 1200) . '/demo.' . mt_rand(100000, 999999),
-            'institution' => 'Ajeenkya D Y Patil University, Pune', 'organizer' => 'IEEE Pune Section', 'venue', 'place' => 'Pune, India',
+            'institution' => 'Ajeenkya D Y Patil University, Pune', 'venue', 'place' => 'Pune, India',
             'department' => $u['department'], 'application_no' => '2026' . mt_rand(10, 99) . '0' . mt_rand(10000, 99999), 'country' => 'India',
-            'office' => 'Indian Patent Office', 'field' => $u['department'], 'total_pages' => (string)mt_rand(180, 420), 'reg_no' => 'SW-' . mt_rand(10000, 99999) . '/2026',
+            'office' => $ptype === 'design' ? 'Patent Office, Kolkata' : 'Indian Patent Office', 'field' => $u['department'], 'total_pages' => (string)mt_rand(180, 420), 'reg_no' => 'SW-' . mt_rand(10000, 99999) . '/2026',
             default => ucfirst($k) . ' detail',
         };
     }

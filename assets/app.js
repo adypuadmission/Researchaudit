@@ -4,7 +4,8 @@ function toggleTheme(){
 }
 /* show the fields of the chosen publication type only, and toggle 'required' with them */
 function syncType(){
-  const t=(document.querySelector('input[name=ptype]:checked')||{}).value;
+  const r=document.querySelector('input[name=ptype]:checked'),t=(r||{}).value;
+  const xf=document.getElementById('xfill');if(xf&&r)xf.hidden=r.dataset.group!=='pub';
   document.querySelectorAll('[data-type]').forEach(box=>{
     const on=box.dataset.type===t;box.hidden=!on;
     box.querySelectorAll('[data-req]').forEach(i=>i.required=on);

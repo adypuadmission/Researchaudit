@@ -1,4 +1,4 @@
-# ADYPU Research Publications — Approval Workflow & Audit System
+# ADYPU Research Audit — Approval Workflow & Audit System for every research parameter
 
 An audit-ready copy of `adypu-research.fast-page.org`, with the same six publication types and IQAC fields,
 plus a four-level approval workflow, a live status tracker, school-wise reports and a tamper-evident audit trail.
@@ -31,6 +31,19 @@ At every level the reviewer can:
 - **Reports.** School-wise, department-wise, type × indexing, SDG mapping, and an audit register (CSV/Excel) listing who approved each level and when.
 - **Live tracker.** University pipeline, a school × stage heat board, bottleneck detection, smart insights, turnaround against SLA, a monthly trend, and who each oldest item is waiting on.
 - **Security.** Login throttling (5 failures in 15 minutes), CSRF tokens, password hashing, protected `uploads/` and `data/`, and role- and school-scoped access.
+
+## Research parameters covered (17 record types)
+
+| Group | Record types | Key details captured |
+|---|---|---|
+| 📚 Publications | Journal paper, conference paper, book, book chapter | IQAC fields, indexing, quartile, DOI, ADYPU affiliation |
+| 💡 Patents & IPR | Patent, copyright, design registration | **Patent:** inventors, applicants, jurisdiction (Indian/Foreign/PCT), provisional/complete, application no., filing / publication / examination / FER / grant dates, Patent Office Journal issue, IPC, ownership, fees paid by, licensing and revenue. **Copyright:** class of work as per the Copyright Office, diary no., ROC no., filing and registration dates, status, applicant/owner, revenue. **Design:** Locarno class, application no., status |
+| 💰 Funding & Consultancy | Funded research project (incl. seed money), consultancy project, corporate training / EDP | PI/Co-PI, agency and type (Govt/Non-Govt/International/Seed), scheme, sanction order, duration, ₹ sanctioned and received, client, agreement no., ₹ revenue, participants |
+| 🎓 Research Profile | Ph.D. guidance, award / recognition, invited talk / keynote, editorial / reviewer role | Scholar, thesis, PRN, status (ongoing/submitted/awarded), award level and body, talk role and level, editorial role and indexing |
+| 🔗 Extension & Collaboration | Conference / workshop organised, collaboration / MoU, startup / tech transfer | Event type and NAAC 3.2.2 theme, participants, sponsorship ₹, partner type, nature of activity, startup stage, DPIIT/CIN, funding raised |
+| 🆔 Faculty research identity | On *My account* | ORCID, Scopus ID, WoS ResearcherID, Vidwan ID, Google Scholar URL, h-index, i10, citations (audit-logged) |
+
+**Reports:** a research-parameter matrix (school × 36 NIRF/NAAC parameters, with ₹ totals, downloadable as CSV), plus one-click NAAC Criterion III exports: **3.1.1** grants, seed money, **3.2.2** workshops on RM/IPR/entrepreneurship, **3.3.1** awards, **3.4.2** Ph.D. guidance, **3.4.3** patents, copyrights, **3.4.5** journal papers, **3.4.6** books/chapters/proceedings, **3.5.1** consultancy and corporate training, **3.7.1** collaborations and **3.7.2** MoUs.
 
 ## Innovation layer
 

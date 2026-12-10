@@ -361,7 +361,7 @@ function make_ref(array $school, string $ay, string $ptype): string
 {
     $n = (int)val('SELECT COUNT(*) FROM submissions WHERE school_id=? AND ay=?', [$school['id'], $ay]) + 1;
     do {
-        $ref = sprintf('ADYPU/%s/%s/%s/%04d', strtoupper($school['code']), $ay, strtoupper(substr($ptype, 0, 4)), $n++);
+        $ref = sprintf('ADYPU/%s/%s/%s/%04d', strtoupper($school['code']), $ay, pub_type($ptype)['code'] ?? strtoupper(substr($ptype, 0, 4)), $n++);
     } while (val('SELECT 1 FROM submissions WHERE ref_no=?', [$ref]));
     return $ref;
 }

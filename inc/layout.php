@@ -2,8 +2,8 @@
 function nav_items(array $u): array
 {
     $items = [['dashboard.php', '🏠', is_reviewer($u) ? 'My approval queue' : 'Dashboard']];
-    if ($u['role'] === 'faculty') $items[] = ['submit.php', '➕', 'New submission'];
-    $items[] = ['list.php', '📚', $u['role'] === 'faculty' ? 'My submissions' : 'All submissions'];
+    if ($u['role'] === 'faculty') $items[] = ['submit.php', '➕', 'New record'];
+    $items[] = ['list.php', '📚', $u['role'] === 'faculty' ? 'My research records' : 'All research records'];
     $items[] = ['board.php', '🗂️', 'Mission control board'];
     $items[] = ['tracker.php', '📍', 'Live status tracker'];
     if ($u['role'] !== 'faculty') $items[] = ['reports.php', '📊', 'School-wise reports'];

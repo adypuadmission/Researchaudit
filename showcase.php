@@ -17,15 +17,16 @@ $top = all("SELECT u.id, u.name, sc.code, COUNT(*) n, SUM(CASE WHEN s.quartile='
    WHERE s.status='APPROVED'$ayW GROUP BY u.id, u.name, sc.code ORDER BY n DESC, q1 DESC LIMIT 8", $ayP);
 $tot = (int)val("SELECT COUNT(*) FROM submissions s WHERE s.status='APPROVED'$ayW", $ayP);
 $idx = (int)val("SELECT COUNT(*) FROM submissions s WHERE s.status='APPROVED' AND s.indexing IN ('Scopus','Web of Science')$ayW", $ayP);
-$ip = (int)val("SELECT COUNT(*) FROM submissions s WHERE s.status='APPROVED' AND s.ptype IN ('patent','copyright')$ayW", $ayP);
+$ip = (int)val("SELECT COUNT(*) FROM submissions s WHERE s.status='APPROVED' AND s.ptype IN ('patent','copyright','design')$ayW", $ayP);
+$fundAmt = (float)val("SELECT COALESCE(SUM(s.amount),0) FROM submissions s WHERE s.status='APPROVED' AND s.ptype IN ('project','consultancy','training')$ayW", $ayP);
 $sdgN = []; foreach (all("SELECT sdgs FROM submissions s WHERE s.status='APPROVED'$ayW", $ayP) as $r) foreach (array_filter(explode(',', (string)$r['sdgs'])) as $n) $sdgN[$n] = 1;
 
 page_head('Research showcase', !user());
 ?>
 <div class="hero">
   <h1>🎓 <?= e($CFG['university']) ?> — Research Showcase</h1>
-  <p>Every item here passed four levels of review: School Research Head, School Dean, University Research Dean and IQAC.</p>
-  <div class="nums"><div><b><?= $tot ?></b><span>verified outputs</span></div><div><b><?= $idx ?></b><span>Scopus / WoS</span></div><div><b><?= $ip ?></b><span>patents &amp; copyrights</span></div><div><b><?= count($sdgN) ?>/17</b><span>SDGs addressed</span></div><div><b><?= count(array_filter($schoolRank, fn($r) => $r['n'] > 0)) ?></b><span>schools contributing</span></div></div>
+  <p>Publications, patents, funded projects, consultancy and more. Every item here passed four levels of review: School Research Head, School Dean, University Research Dean and IQAC.</p>
+  <div class="nums"><div><b><?= $tot ?></b><span>verified outputs</span></div><div><b><?= $idx ?></b><span>Scopus / WoS</span></div><div><b><?= $ip ?></b><span>patents, copyrights &amp; designs</span></div><div><b><?= inr($fundAmt) ?></b><span>funding &amp; consultancy</span></div><div><b><?= count($sdgN) ?>/17</b><span>SDGs addressed</span></div><div><b><?= count(array_filter($schoolRank, fn($r) => $r['n'] > 0)) ?></b><span>schools contributing</span></div></div>
 </div>
 
 <div class="grid g2">
@@ -54,6 +55,7 @@ page_head('Research showcase', !user());
     <small><?= e($s['authors']) ?></small>
     <small class="muted"><i><?= e($s['venue']) ?></i> · <?= e($s['pub_date']) ?></small>
     <div><?php if ($s['indexing']): ?><span class="badge b-pending"><?= e($s['indexing']) ?></span><?php endif; ?> <?php if ($s['quartile'] && $s['quartile'] !== 'Not ranked'): ?><span class="badge b-approved"><?= e($s['quartile']) ?></span><?php endif; ?>
+      <?php if ((float)$s['amount'] > 0): ?><span class="badge b-approved"><?= inr($s['amount']) ?></span><?php endif; ?>
       <?php foreach (array_filter(explode(',', (string)$s['sdgs'])) as $n): ?><span class="badge b-muted" title="<?= e(SDGS[(int)$n]) ?>">SDG <?= (int)$n ?></span><?php endforeach; ?></div>
     <?php if (preg_match('~^https?://~', $doi)): ?><a href="<?= e($doi) ?>" target="_blank" rel="noopener" style="font-size:.82rem">Open publication ↗</a><?php endif; ?>
   </div>

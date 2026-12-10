@@ -12,7 +12,8 @@ $all = all('SELECT status, COUNT(*) c FROM submissions WHERE user_id=? GROUP BY 
 $st = array_column($all, 'c', 'status');
 $bd = badges($uid);
 $groups = [];
-foreach ($ap as $s) $groups[pub_label($s['ptype'])][] = $s;
+foreach (array_keys(pub_types()) as $k) foreach ($ap as $s) if ($s['ptype'] === $k) $groups[pub_label($k)][] = $s;
+$fund = array_sum(array_map(fn($s) => in_array($s['ptype'], ['project', 'consultancy', 'training'], true) ? (float)$s['amount'] : 0, $ap));
 $sdg = []; foreach ($ap as $s) foreach (array_filter(explode(',', (string)$s['sdgs'])) as $n) $sdg[$n] = ($sdg[$n] ?? 0) + 1;
 page_head('Research portfolio · ' . $f['name']);
 ?>
@@ -22,6 +23,9 @@ page_head('Research portfolio · ' . $f['name']);
   <div class="nums"><div><b><?= count($ap) ?></b><span>approved outputs</span></div>
     <div><b><?= count(array_filter($ap, fn($s) => in_array($s['indexing'], ['Scopus', 'Web of Science'], true))) ?></b><span>Scopus / WoS</span></div>
     <div><b><?= count(array_filter($ap, fn($s) => $s['quartile'] === 'Q1' || $s['quartile'] === 'Q2')) ?></b><span>Q1 / Q2</span></div>
+    <div><b><?= count(array_filter($ap, fn($s) => in_array($s['ptype'], ['patent', 'copyright', 'design'], true))) ?></b><span>patents &amp; IPR</span></div>
+    <div><b><?= inr($fund) ?></b><span>funding + consultancy</span></div>
+    <div><b><?= e($f['scopus_h'] ?: '—') ?> / <?= e($f['gs_h'] ?: '—') ?></b><span>h-index Scopus / GS</span></div>
     <div><b><?= (int)($st['PENDING'] ?? 0) ?></b><span>in review</span></div>
     <div><b><?= count(array_filter($bd, fn($b) => $b['earned'])) ?>/<?= count($bd) ?></b><span>badges</span></div></div>
 </div>
@@ -31,13 +35,13 @@ page_head('Research portfolio · ' . $f['name']);
 </div>
 
 <div class="card">
-  <div class="card-h"><h2>📄 Verified publication list <small class="muted">(auto-generated CV section)</small></h2>
+  <div class="card-h"><h2>📄 Verified research record <small class="muted">(auto-generated CV: publications, IPR, funding, consultancy, guidance…)</small></h2>
     <div class="btns no-print"><a class="btn sm <?= $style === 'ieee' ? 'primary' : '' ?>" href="?uid=<?= $uid ?>&style=ieee">IEEE</a><a class="btn sm <?= $style === 'apa' ? 'primary' : '' ?>" href="?uid=<?= $uid ?>&style=apa">APA</a>
       <button class="btn sm" onclick="navigator.clipboard.writeText(document.getElementById('cites').innerText).then(()=>this.textContent='✓ Copied')">📋 Copy all</button><button class="btn sm" onclick="print()">🖨️ Print CV</button></div></div>
   <div id="cites">
   <?php if (!$ap): ?><p class="muted">No approved outputs yet.</p><?php endif; ?>
   <?php foreach ($groups as $g => $list): ?>
-    <h3 style="margin-top:.8rem"><?= e($g) ?>s (<?= count($list) ?>)</h3>
+    <h3 style="margin-top:.8rem"><?= e($g) ?> (<?= count($list) ?>)</h3>
     <ol class="cites"><?php foreach ($list as $s): ?><li><?= cite($s, $style) ?> <span class="muted no-print" style="font-size:.75rem">[<a href="view.php?id=<?= $s['id'] ?>"><?= e($s['ref_no']) ?></a><?= $s['indexing'] ? ' · ' . e($s['indexing']) : '' ?><?= $s['quartile'] && $s['quartile'] !== 'Not ranked' ? ' ' . e($s['quartile']) : '' ?>]</span></li><?php endforeach; ?></ol>
   <?php endforeach; ?>
   </div>

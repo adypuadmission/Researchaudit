@@ -2,6 +2,24 @@
 require __DIR__ . '/inc/bootstrap.php';
 require_once __DIR__ . '/inc/layout.php';
 $u = require_login();
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['metrics'])) {
+    csrf_check();
+    $row = []; $bad = [];
+    foreach (METRIC_FIELDS as $k => [$lab]) {
+        $v = trim(mb_substr((string)($_POST[$k] ?? ''), 0, 60));
+        if (in_array($k, ['scopus_h', 'scopus_cites', 'gs_h', 'gs_i10', 'gs_cites'], true) && $v !== '' && !ctype_digit($v)) $bad[] = $lab;
+        if ($k === 'orcid' && $v !== '' && !preg_match('/^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/', $v)) $bad[] = $lab;
+        $row[$k] = $v === '' ? null : $v;
+    }
+    if ($bad) flash('Please check: ' . implode(', ', $bad) . '.', 'err');
+    else {
+        $before = array_intersect_key($u, METRIC_FIELDS);
+        update('users', $row + ['metrics_updated' => now()], (int)$u['id']);
+        audit('RESEARCH_METRICS_UPDATED', 'user', (int)$u['id'], ['before' => array_filter($before), 'after' => array_filter($row)]);
+        flash('Research identity and citation metrics saved.');
+    }
+    redirect('account.php#metrics');
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['deleg'])) {
     csrf_check();
     if ($_POST['deleg'] === 'add' && is_reviewer($u)) {
@@ -44,6 +62,15 @@ page_head('My account');
       <label class="f"><span>Confirm new password</span><input type="password" name="confirm" minlength="8" required></label>
       <button class="btn primary">Update password</button></form></div>
 </div>
+<?php if ($u['role'] === 'faculty' || is_reviewer($u)): ?>
+<div class="card" id="metrics"><div class="card-h"><h2>🆔 Research identity &amp; citation metrics</h2><small class="muted"><?= $u['metrics_updated'] ? 'Last updated ' . fmt_date($u['metrics_updated'], true) : 'Not yet updated' ?> · used in NIRF / NAAC reports</small></div>
+  <form method="post"><?= csrf_field() ?><input type="hidden" name="metrics" value="1">
+    <div class="fgrid" style="grid-template-columns:repeat(5,minmax(0,1fr))">
+    <?php foreach (METRIC_FIELDS as $k => [$lab, $ph]): ?><label class="f"><span><?= e($lab) ?></span><input name="<?= $k ?>" value="<?= e($u[$k] ?? '') ?>" placeholder="<?= e($ph) ?>"></label><?php endforeach; ?>
+    </div>
+    <button class="btn primary">Save metrics</button> <small class="muted">Update once a semester from Scopus and Google Scholar. Changes are recorded in the audit trail.</small>
+  </form></div>
+<?php endif; ?>
 <?php if (is_reviewer($u)):
     $mine_d = all('SELECT d.*, u.name tn FROM delegations d JOIN users u ON u.id=d.to_user WHERE d.from_user=? ORDER BY d.id DESC LIMIT 10', [$u['id']]);
     $cands = all("SELECT id, name, role, school_id FROM users WHERE active=1 AND id<>? AND role<>'admin' ORDER BY (school_id=?) DESC, role<>'faculty' DESC, name", [$u['id'], (int)$u['school_id']]); ?>
