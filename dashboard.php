@@ -34,7 +34,81 @@ if ($dels):
   </table><?php endif; ?>
 </div>
 <?php endif; ?>
-<p class="muted" style="margin-top:-.4rem">Welcome, <b><?= e($u['name']) ?></b> · <?= e(ROLES[$u['role']]) ?><?= $u['school_id'] ? ' · ' . e(school((int)$u['school_id'])['name']) : ' · University level' ?> · AY <?= current_ay() ?></p>
+<?php
+$first = explode(' ', trim(preg_replace('/^(Dr\.?|Prof\.?|Ar\.?|Mr\.?|Ms\.?|Mrs\.?)\s+/i', '', $u['name'])))[0];
+$hr = (int)date('G'); $greet = $hr < 12 ? 'Good morning' : ($hr < 17 ? 'Good afternoon' : 'Good evening');
+$ay = current_ay();
+$tot = $cnt("s.ay=?", [$ay]); $appr = $cnt("s.ay=? AND s.status='APPROVED'", [$ay]);
+$pct = $tot ? (int)round($appr * 100 / $tot) : 0;
+$pend = $cnt("s.status='PENDING'");
+if (isset($_GET['welcome'])) echo '<div class="flash ok">🎉 You are all set. ' . ($u['role'] === 'faculty' ? 'Add your first research record with <b>New record</b>.' : 'Your queue appears below.') . '</div>';
+?>
+<section class="hero2">
+  <div>
+    <h2><?= $greet ?>, <?= e($first) ?></h2>
+    <p><?= $u['role'] === 'faculty' ? 'Record every paper, patent, grant and consultancy once — the approval path and NAAC reports take care of themselves.'
+          : ($lvl ? 'Items move faster when each level decides within its SLA. Here is what needs you today.' : 'University-wide view of every research record and where it stands.') ?></p>
+    <div class="chips">
+      <span class="chip red"><?= icon('user', 14) ?><?= e(ROLES[$u['role']]) ?><?= $lvl ? ' · Level ' . $lvl : '' ?></span>
+      <span class="chip"><?= icon('school', 14) ?><?= $u['school_id'] ? e(school((int)$u['school_id'])['name']) : 'University level' ?></span>
+      <span class="chip"><?= icon('clock', 14) ?>AY <?= e($ay) ?></span>
+      <?php if ($pend): ?><span class="chip"><?= icon('activity', 14) ?><?= $pend ?> in approval</span><?php endif; ?>
+    </div>
+  </div>
+  <div class="ring" style="--p:<?= $pct ?>" title="Approved share of AY <?= e($ay) ?> records in your scope"><div><b><?= $pct ?>%</b><small><?= $appr ?>/<?= $tot ?> approved</small></div></div>
+</section>
+
+<?php if ($u['role'] === 'admin'):
+  $steps = [
+    ['Change your own password', 'Use My account → password.', (bool)val("SELECT 1 FROM audit_log WHERE user_id=? AND event IN ('PASSWORD_CHANGED','PASSWORD_SET_FIRST_LOGIN','PASSWORD_RESET_BY_OTP')", [$u['id']]), 'account.php'],
+    ['Switch on automatic emails', 'Welcome mails with one-time passwords.', mail_ready(), 'mail.php'],
+    ['Assign real people to the Research Head / Dean / URD / IQAC accounts', 'Edit each placeholder account with the person’s name and email.', !val("SELECT 1 FROM users WHERE role IN ('srh','dean','urd','iqac') AND last_login IS NULL AND (email LIKE 'srh.%' OR email LIKE 'dean.%' OR email LIKE 'iqac@%' OR email LIKE 'urd@%')"), 'admin.php?frole=srh'],
+    ['Add faculty accounts', 'One by one, or all at once from Excel.', (int)val("SELECT COUNT(*) FROM users WHERE role='faculty'") > 0, 'import_users.php'],
+    ['First research record submitted', 'Ask a faculty member to try it.', (int)val('SELECT COUNT(*) FROM submissions') > 0, 'list.php'],
+  ];
+  $doneN = count(array_filter($steps, fn($x) => $x[2]));
+  if ($doneN < count($steps)): ?>
+<div class="card">
+  <div class="card-h"><h2><?= icon('sparkle') ?> Getting started · <?= $doneN ?>/<?= count($steps) ?> done</h2><div class="bar" style="width:180px;height:8px;background:var(--line);border-radius:8px;overflow:hidden"><i style="display:block;height:100%;background:var(--brand);width:<?= round($doneN * 100 / count($steps)) ?>%"></i></div></div>
+  <?php foreach ($steps as [$t, $d, $ok, $href]): ?>
+  <div class="todo <?= $ok ? 'done' : '' ?>"><span class="dot2"><?= $ok ? icon('check', 16) : '' ?></span><div style="flex:1"><b><?= e($t) ?></b><small class="muted"><?= e($d) ?></small></div><?php if (!$ok): ?><a class="btn sm primary" href="<?= $href ?>">Do it</a><?php endif; ?></div>
+  <?php endforeach; ?>
+</div>
+<?php endif; endif; ?>
+
+<?php if ($u['role'] === 'faculty'): ?>
+<div class="card">
+  <div class="card-h"><h2><?= icon('plus') ?> Add a record</h2><a class="btn sm" href="help.php">How does approval work?</a></div>
+  <div class="qadd">
+  <?php foreach (pub_types() as $k => $t): if (!in_array($t['group'] ?? 'pub', ['pub', 'ipr', 'fund'], true)) continue; ?>
+    <a href="submit.php?type=<?= e($k) ?>"><span class="qi"><?= icon(GROUP_ICONS[$t['group'] ?? 'pub'] ?? 'book', 17) ?></span><?= e($t['label']) ?></a>
+  <?php endforeach; ?>
+    <a href="submit.php"><span class="qi"><?= icon('sparkle', 17) ?></span>More types…</a>
+  </div>
+</div>
+<?php endif; ?>
+
+<?php if ($u['role'] !== 'faculty'): ?>
+<div class="tiles" style="margin-bottom:1.1rem">
+<?php if (in_array($u['role'], ['urd', 'iqac', 'admin'], true)):
+  foreach (schools() as $sc):
+    $sa = (int)val("SELECT COUNT(*) FROM submissions WHERE school_id=? AND ay=?", [$sc['id'], $ay]);
+    $sp = (int)val("SELECT COUNT(*) FROM submissions WHERE school_id=? AND status='PENDING'", [$sc['id']]);
+    $sv = (int)val("SELECT COUNT(*) FROM submissions WHERE school_id=? AND ay=? AND status='APPROVED'", [$sc['id'], $ay]); ?>
+  <a class="tile <?= $sa ? '' : 'dim' ?>" href="reports.php?school=<?= $sc['id'] ?>"><div class="ti"><?= icon('school', 26) ?></div><h3><?= e($sc['name']) ?></h3>
+    <div class="tv"><?= $sa ? '<b>' . $sv . '</b> / ' . $sa . ' approved' : 'No records yet' ?></div>
+    <div class="bar"><i style="width:<?= $sa ? round($sv * 100 / $sa) : 0 ?>%"></i></div><small class="muted"><?= $sp ?> pending</small></a>
+<?php endforeach; else:
+  foreach (TYPE_GROUPS as $g => [$gl]):
+    $in = types_in($g); if (!$in) continue;
+    $ph = implode(',', array_fill(0, count($in), '?'));
+    $ga = (int)val("SELECT COUNT(*) FROM submissions s WHERE $w AND s.ay=? AND s.ptype IN ($ph)", [...$p, $ay, ...$in]);
+    $gv = (int)val("SELECT COUNT(*) FROM submissions s WHERE $w AND s.ay=? AND s.status='APPROVED' AND s.ptype IN ($ph)", [...$p, $ay, ...$in]); ?>
+  <a class="tile <?= $ga ? '' : 'dim' ?>" href="list.php?group=<?= $g ?>"><div class="ti"><?= icon(GROUP_ICONS[$g] ?? 'book', 26) ?></div><h3><?= e($gl) ?></h3>
+    <div class="tv"><?= $ga ? '<b>' . $gv . '</b> / ' . $ga . ' approved' : 'Nothing this year' ?></div><div class="bar"><i style="width:<?= $ga ? round($gv * 100 / $ga) : 0 ?>%"></i></div><small class="muted">AY <?= e($ay) ?></small></a>
+<?php endforeach; endif; ?>
+</div>
+<?php endif; ?>
 
 <?php if ($u['role'] === 'faculty'):
     $mine = all('SELECT * FROM submissions WHERE user_id=? ORDER BY updated_at DESC', [$u['id']]);
@@ -48,7 +122,7 @@ if ($dels):
   </div>
   <?php if ($ret): ?>
   <div class="card" style="border-color:var(--warn)">
-    <h2>↩ Returned to you — please revise</h2>
+    <h2><?= icon('flag') ?> Returned to you — please revise</h2>
     <?php foreach ($ret as $s): $c = one("SELECT * FROM actions WHERE submission_id=? AND action='RETURN_FACULTY' ORDER BY id DESC LIMIT 1", [$s['id']]); ?>
       <div class="alert"><b><a href="view.php?id=<?= $s['id'] ?>"><?= e($s['title']) ?></a></b> <span class="ref"><?= e($s['ref_no']) ?></span><br>
       <small><?= e(LEVELS[(int)$s['returned_from']]['label'] ?? '') ?> · <?= fmt_date($c['created_at'] ?? null) ?>:</small> “<?= e($c['comment'] ?? '') ?>”
@@ -57,7 +131,7 @@ if ($dels):
   </div>
   <?php endif; ?>
   <div class="card">
-    <div class="card-h"><h2>Where are my submissions?</h2><div class="btns"><a class="btn" href="portfolio.php">🏅 My portfolio &amp; badges</a><a class="btn primary" href="submit.php">➕ New submission</a></div></div>
+    <div class="card-h"><h2>Where are my submissions?</h2><div class="btns"><a class="btn" href="portfolio.php"><?= icon('award', 16) ?> My portfolio</a><a class="btn primary" href="submit.php"><?= icon('plus', 16) ?> New record</a></div></div>
     <?php if (!$mine): ?><div class="empty">No submissions yet. Click <b>New submission</b> to add your first publication.</div><?php else: ?>
     <div class="tbl-wrap"><table>
       <tr><th>Publication</th><th>Type</th><th>Progress</th><th>Status</th><th>At this stage</th><th>Score</th></tr>
@@ -93,7 +167,7 @@ if ($dels):
   </div>
 
   <div class="card">
-    <div class="card-h"><h2><?= $lvl ? '📥 Items waiting for your decision' : '⏳ Oldest pending items (university)' ?></h2>
+    <div class="card-h"><h2><?= icon($lvl ? 'inbox' : 'clock') ?> <?= $lvl ? 'Waiting for your decision' : 'Oldest pending items (university)' ?></h2>
       <input placeholder="Search…" data-search="#qtbl" style="max-width:240px"></div>
     <?php if (!$qs): ?><div class="empty">🎉 Nothing is waiting for you. Your queue is clear.</div><?php else: ?>
     <form method="post">
@@ -139,6 +213,6 @@ if ($dels):
     </table><?php endif; ?>
   </div>
   <?php endif; ?>
-  <p><a class="btn" href="board.php">🗂️ Mission control board</a> <a class="btn" href="tracker.php">📍 Live status tracker</a> <a class="btn" href="reports.php">📊 School-wise reports</a></p>
+  <p class="btns"><a class="btn" href="board.php"><?= icon('kanban', 16) ?> Board</a><a class="btn" href="tracker.php"><?= icon('activity', 16) ?> Live tracker</a><a class="btn" href="reports.php"><?= icon('chart', 16) ?> School-wise reports</a></p>
 <?php endif;
 page_foot();

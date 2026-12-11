@@ -6,6 +6,7 @@ $CFG = require __DIR__ . '/../config.php';
 date_default_timezone_set($CFG['timezone']);
 require_once __DIR__ . '/fields.php';
 require_once __DIR__ . '/plus.php';
+require_once __DIR__ . '/mailer.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     if (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https') $_SERVER['HTTPS'] = 'on'; // behind Render / proxies
@@ -183,7 +184,14 @@ function user(): ?array
     $u = isset($_SESSION['uid']) ? one('SELECT * FROM users WHERE id=? AND active=1', [$_SESSION['uid']]) : null;
     return $u;
 }
-function require_login(): array { $u = user(); if (!$u) redirect('login.php'); return $u; }
+function require_login(): array
+{
+    $u = user();
+    if (!$u) redirect('login.php');
+    // a one-time password must be replaced before anything else
+    if (!empty($u['must_change_pw']) && !in_array(basename($_SERVER['SCRIPT_NAME'] ?? ''), ['change_password.php', 'logout.php'], true)) redirect('change_password.php');
+    return $u;
+}
 function require_role(array $roles): array
 {
     $u = require_login();

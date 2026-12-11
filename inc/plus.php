@@ -31,7 +31,14 @@ function migrate(PDO $pdo): void
     if ($v < 4) {
         $blob = $mysql ? 'LONGBLOB' : 'BLOB';
         try { $pdo->exec("CREATE TABLE files (id $PK, sha256 VARCHAR(64), name VARCHAR(255), mime VARCHAR(100), size INT, data $blob, created_at VARCHAR(20))$T"); } catch (Throwable $e) {}
-        $pdo->exec("UPDATE meta SET v='4' WHERE k='schema'");
+        $pdo->exec("UPDATE meta SET v='4' WHERE k='schema'"); $v = 4;
+    }
+    if ($v < 5) {
+        foreach (["ALTER TABLE users ADD COLUMN must_change_pw INT DEFAULT 0", "ALTER TABLE users ADD COLUMN temp_pw_expires VARCHAR(20)",
+                  "ALTER TABLE users ADD COLUMN otp_hash VARCHAR(255)", "ALTER TABLE users ADD COLUMN otp_expires VARCHAR(20)", "ALTER TABLE users ADD COLUMN otp_tries INT DEFAULT 0",
+                  "CREATE TABLE outbox (id $PK, to_email VARCHAR(190), subject VARCHAR(255), body TEXT, status VARCHAR(20), provider VARCHAR(20), error TEXT, user_id INT NULL, created_at VARCHAR(20), sent_at VARCHAR(20))$T"]
+                 as $sql) { try { $pdo->exec($sql); } catch (Throwable $e) {} }
+        $pdo->exec("UPDATE meta SET v='5' WHERE k='schema'");
     }
 }
 function meta_get(string $k): ?string { return val('SELECT v FROM meta WHERE k=?', [$k]); }

@@ -13,7 +13,7 @@ $depts = array_filter(array_map('trim', explode(',', (string)$sc['departments'])
 $types = pub_types();
 $errors = [];
 $vals = $existing ? json_decode($existing['data'], true) : [];
-$ptype = $existing['ptype'] ?? ($_POST['ptype'] ?? 'journal');
+$ptype = $existing['ptype'] ?? ($_POST['ptype'] ?? (isset($_GET['type']) && pub_type((string)$_GET['type']) ? (string)$_GET['type'] : 'journal'));
 $sdgSel = $existing ? array_filter(explode(',', (string)$existing['sdgs'])) : [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

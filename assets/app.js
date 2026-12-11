@@ -82,3 +82,11 @@ async function xrefVerify(el){
   }catch(e){out.innerHTML='<div class="alert bad" style="margin:0">✖ '+e.message+'. The DOI may be wrong, or Crossref is unreachable from this network.</div>'}
 }
 document.addEventListener('DOMContentLoaded',()=>{const x=document.getElementById('xref');if(x)xrefVerify(x)});
+
+/* ---------- UI helpers: dropdowns, password tools, copy ---------- */
+document.addEventListener('click',e=>{document.querySelectorAll('details.dd[open]').forEach(d=>{if(!d.contains(e.target))d.removeAttribute('open')})});
+function togglePw(btn){const i=btn.parentElement.querySelector('input');i.type=i.type==='password'?'text':'password';btn.textContent=i.type==='password'?'Show':'Hide'}
+function pwStrength(inp){const v=inp.value;let s=0;if(v.length>=8)s++;if(v.length>=12)s++;if(/[A-Z]/.test(v)&&/[a-z]/.test(v))s++;if(/\d/.test(v))s++;if(/[^A-Za-z0-9]/.test(v))s++;
+  const bar=document.getElementById('pwbar');if(!bar)return;bar.style.width=(s*20)+'%';bar.style.background=['#c21b27','#c21b27','#d97706','#d97706','#15803d','#15803d'][s];
+  const l=document.getElementById('pwlab');if(l)l.textContent=['Too short','Weak','Fair','Good','Strong','Very strong'][s]}
+function copyText(t,btn){navigator.clipboard.writeText(t).then(()=>{if(btn){const o=btn.innerHTML;btn.textContent='✓ Copied';setTimeout(()=>btn.innerHTML=o,1500)}})}

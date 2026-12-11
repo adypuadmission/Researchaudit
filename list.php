@@ -6,6 +6,7 @@ $u = require_login();
 $f = ['ay' => $_GET['ay'] ?? '', 'ptype' => $_GET['ptype'] ?? '', 'stage' => $_GET['stage'] ?? '', 'school' => (int)($_GET['school'] ?? 0), 'q' => trim($_GET['q'] ?? '')];
 if ($f['ay'] !== '') { $w .= ' AND s.ay=?'; $p[] = $f['ay']; }
 if ($f['ptype'] !== '') { $w .= ' AND s.ptype=?'; $p[] = $f['ptype']; }
+elseif (($g = $_GET['group'] ?? '') !== '' && isset(TYPE_GROUPS[$g]) && ($in = types_in($g))) { $w .= ' AND s.ptype IN (' . implode(',', array_fill(0, count($in), '?')) . ')'; array_push($p, ...$in); }
 if ($f['school']) { $w .= ' AND s.school_id=?'; $p[] = $f['school']; }
 if (preg_match('/^L([1-4])$/', $f['stage'], $m)) { $w .= " AND s.status='PENDING' AND s.current_level=?"; $p[] = (int)$m[1]; }
 elseif (in_array($f['stage'], ['PENDING', 'APPROVED', 'RETURNED', 'REJECTED'], true)) { $w .= ' AND s.status=?'; $p[] = $f['stage']; }
