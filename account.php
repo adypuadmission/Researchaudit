@@ -62,7 +62,7 @@ page_head('My account');
       <label class="f"><span>Confirm new password</span><input type="password" name="confirm" minlength="8" required></label>
       <button class="btn primary">Update password</button></form></div>
 </div>
-<?php if ($u['role'] === 'faculty' || is_reviewer($u)): ?>
+<?php if (true): ?>
 <div class="card" id="metrics"><div class="card-h"><h2>🆔 Research identity &amp; citation metrics</h2><small class="muted"><?= $u['metrics_updated'] ? 'Last updated ' . fmt_date($u['metrics_updated'], true) : 'Not yet updated' ?> · used in NIRF / NAAC reports</small></div>
   <form method="post"><?= csrf_field() ?><input type="hidden" name="metrics" value="1">
     <div class="fgrid" style="grid-template-columns:repeat(5,minmax(0,1fr))">

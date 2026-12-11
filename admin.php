@@ -114,7 +114,7 @@ page_head('Users & schools', false, 'Create accounts, assign roles and schools. 
       <tr style="<?= $x['active'] ? '' : 'opacity:.55' ?>"><td><b><?= e($x['name']) ?></b><?= $placeholder ? ' <span class="badge b-dup">placeholder — assign a person</span>' : '' ?><div class="ref"><?= e($x['designation']) ?><?= $x['department'] ? ' · ' . e($x['department']) : '' ?></div></td>
       <td><?= e($x['email']) ?><div class="ref"><?= e($x['erp_id']) ?></div></td>
       <td><span class="badge b-muted"><?= e(ROLES[$x['role']]) ?><?= ($lv = role_level($x['role'])) ? ' · L' . $lv : '' ?></span></td><td><?= e($x['code'] ?? 'University') ?></td><td><?= $st ?></td>
-      <td style="white-space:nowrap"><a class="btn sm" href="?tab=users&edit=<?= $x['id'] ?>">Edit</a>
+      <td style="white-space:nowrap"><a class="btn sm" href="?tab=users&edit=<?= $x['id'] ?>">Edit</a> <a class="btn sm" href="submit.php?for=<?= $x['id'] ?>" title="Enter a research record for <?= e($x['name']) ?>"><?= icon('plus', 14) ?></a>
         <?php if ((int)$x['id'] !== (int)$u['id']): ?><form method="post" style="display:inline" onsubmit="return confirm('Create a new one-time password for <?= e($x['name']) ?> and email it to <?= e($x['email']) ?>? Their current password stops working.')"><?= csrf_field() ?><input type="hidden" name="act" value="resend"><input type="hidden" name="tab" value="users"><input type="hidden" name="id" value="<?= $x['id'] ?>"><button class="btn sm" title="Send a new one-time password"><?= icon('mail', 14) ?></button></form><?php endif; ?></td></tr>
     <?php endforeach; ?>
     </tbody></table></div>

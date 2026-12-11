@@ -124,6 +124,7 @@ if ($seg): ?>
 <?php if (can_act($u, $s)): $lvl = (int)$s['current_level']; $for = acting_for($u, $s); ?>
 <div class="card no-print" style="border:2px solid var(--brand)">
   <div class="card-h"><h2>⚖️ Your decision · Level <?= $lvl ?> — <?= e(LEVELS[$lvl]['label']) ?></h2><small>Waiting <?= human_days(days_since($s['stage_since'])) ?> · SLA <?= (int)$CFG['sla_days'][$lvl] ?> days</small></div>
+  <?php if ($u['role'] === 'admin'): ?><div class="alert" style="border-color:var(--warn)">⚖ You are deciding as administrator because the submitter is the only <?= e(LEVELS[$lvl]['label']) ?> (conflict of interest) or the post is vacant. This is recorded in the audit trail.</div><?php endif; ?>
   <?php if ($for): ?><div class="alert" style="border-color:var(--info);background:var(--info-bg)">🤝 You are acting <b>on behalf of <?= e($for['name']) ?></b> (delegation until <?= fmt_date($for['deleg_until']) ?>). Your decision will be recorded as “<?= e($u['name']) ?> (on behalf of <?= e($for['name']) ?>)”.</div><?php endif; ?>
   <?php if ($s['watch_flag']): ?><div class="alert bad">🚩 <b>Watchlist match:</b> <?= e($s['watch_flag']) ?>. Verify carefully before approving.</div><?php endif; ?>
   <form method="post" class="decide">

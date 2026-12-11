@@ -2,7 +2,8 @@
 require __DIR__ . '/inc/bootstrap.php';
 require_once __DIR__ . '/inc/layout.php';
 $u = require_login();
-[$w, $p] = scope_sql($u);
+$mine = $u['role'] === 'faculty' || !empty($_GET['mine']);
+[$w, $p] = $mine ? ['s.user_id=?', [(int)$u['id']]] : scope_sql($u);
 $f = ['ay' => $_GET['ay'] ?? '', 'ptype' => $_GET['ptype'] ?? '', 'stage' => $_GET['stage'] ?? '', 'school' => (int)($_GET['school'] ?? 0), 'q' => trim($_GET['q'] ?? '')];
 if ($f['ay'] !== '') { $w .= ' AND s.ay=?'; $p[] = $f['ay']; }
 if ($f['ptype'] !== '') { $w .= ' AND s.ptype=?'; $p[] = $f['ptype']; }
@@ -15,10 +16,10 @@ if ($f['q'] !== '') { $w .= ' AND (s.title LIKE ? OR s.ref_no LIKE ? OR u.name L
 $rows = all("SELECT s.*, u.name fac, u.erp_id FROM submissions s JOIN users u ON u.id=s.user_id WHERE $w ORDER BY s.updated_at DESC", $p);
 if ($f['stage'] === 'OVERDUE') $rows = array_values(array_filter($rows, 'is_overdue'));
 
-page_head($u['role'] === 'faculty' ? 'My submissions' : 'All submissions in my scope');
+page_head($mine ? 'My research records' : 'All submissions in my scope');
 ?>
 <div class="card no-print">
-  <form class="filters" method="get">
+  <form class="filters" method="get"><?php if (!empty($_GET['mine'])): ?><input type="hidden" name="mine" value="1"><?php endif; ?>
     <label>Search<input name="q" value="<?= e($f['q']) ?>" placeholder="Title, ref, faculty, DOI"></label>
     <label>Academic year<select name="ay"><option value="">All</option><?php foreach (academic_years() as $ay): ?><option <?= $f['ay'] === $ay ? 'selected' : '' ?>><?= $ay ?></option><?php endforeach; ?></select></label>
     <label>Type<select name="ptype"><option value="">All</option><?php foreach (TYPE_GROUPS as $gk => [$gl]): ?><optgroup label="<?= e($gl) ?>"><?php foreach (types_in($gk) as $k): ?><option value="<?= $k ?>" <?= $f['ptype'] === $k ? 'selected' : '' ?>><?= e(pub_label($k)) ?></option><?php endforeach; ?></optgroup><?php endforeach; ?></select></label>
@@ -31,13 +32,13 @@ page_head($u['role'] === 'faculty' ? 'My submissions' : 'All submissions in my s
   </form>
 </div>
 <div class="card">
-  <div class="card-h"><h2><?= count($rows) ?> record(s)</h2><?php if ($u['role'] === 'faculty'): ?><a class="btn primary" href="submit.php">➕ New submission</a><?php endif; ?></div>
+  <div class="card-h"><h2><?= count($rows) ?> record(s)</h2><a class="btn primary" href="submit.php"><?= icon('plus', 16) ?> New record</a></div>
   <?php if (!$rows): ?><div class="empty">No records match these filters.</div><?php else: ?>
   <div class="tbl-wrap"><table>
-    <tr><th>Ref / Publication</th><?php if ($u['role'] !== 'faculty'): ?><th>Faculty</th><th>School</th><?php endif; ?><th>Type</th><th>Indexing / Status</th><th>AY</th><th>Progress</th><th>Status</th><th>Score</th></tr>
+    <tr><th>Ref / Publication</th><?php if (!$mine): ?><th>Faculty</th><th>School</th><?php endif; ?><th>Type</th><th>Indexing / Status</th><th>AY</th><th>Progress</th><th>Status</th><th>Score</th></tr>
     <?php foreach ($rows as $s): ?>
     <tr><td><a class="t-title" href="view.php?id=<?= $s['id'] ?>"><?= e(mb_strimwidth($s['title'], 0, 80, '…')) ?></a><div class="ref"><?= e($s['ref_no']) ?></div><?= $s['dup_of'] ? '<span class="badge b-dup">Possible duplicate</span>' : '' ?></td>
-      <?php if ($u['role'] !== 'faculty'): ?><td><?= e($s['fac']) ?><div class="ref"><?= e($s['department']) ?></div></td><td><?= e(school((int)$s['school_id'])['code']) ?></td><?php endif; ?>
+      <?php if (!$mine): ?><td><?= e($s['fac']) ?><div class="ref"><?= e($s['department']) ?></div></td><td><?= e(school((int)$s['school_id'])['code']) ?></td><?php endif; ?>
       <td><?= e(pub_label($s['ptype'])) ?></td><td><?= e($s['indexing']) ?><?= $s['quartile'] ? ' · ' . e($s['quartile']) : '' ?><?= (float)$s['amount'] > 0 ? '<br><b style="color:var(--ok)">' . inr($s['amount']) . '</b>' : '' ?></td><td><?= e($s['ay']) ?></td>
       <td><?= progress_bar($s) ?></td><td><?= status_badge($s) ?></td><td><?= score_chip((int)$s['score']) ?></td></tr>
     <?php endforeach; ?>

@@ -88,7 +88,32 @@ if (isset($_GET['welcome'])) echo '<div class="flash ok">🎉 You are all set. '
 </div>
 <?php endif; ?>
 
-<?php if ($u['role'] !== 'faculty'): ?>
+<?php if ($u['role'] !== 'faculty'):
+  $own = all('SELECT * FROM submissions WHERE user_id=? ORDER BY updated_at DESC', [$u['id']]);
+  $ownRet = array_filter($own, fn($s) => $s['status'] === 'RETURNED'); ?>
+<div class="card">
+  <div class="card-h"><h2><?= icon('book') ?> My own research <small class="muted">— you are faculty too</small></h2>
+    <div class="btns"><?php if ($own): ?><a class="btn" href="list.php?mine=1">All <?= count($own) ?> record(s)</a><?php endif; ?><?php if ($u['role'] === 'admin'): ?><a class="btn" href="submit.php?for="><?= icon('users', 16) ?> Enter for a faculty member</a><?php endif; ?><a class="btn primary" href="submit.php"><?= icon('plus', 16) ?> Add my record</a></div></div>
+  <?php if ($ownRet): ?><div class="alert"><b><?= count($ownRet) ?> returned to you for revision:</b> <?php foreach ($ownRet as $s): ?><a href="submit.php?id=<?= $s['id'] ?>"><?= e(mb_strimwidth($s['title'], 0, 60, '…')) ?></a> · <?php endforeach; ?></div><?php endif; ?>
+  <?php if (!$own): ?>
+    <div class="qadd"><?php foreach (pub_types() as $k => $t): if (!in_array($t['group'] ?? 'pub', ['pub', 'ipr', 'fund'], true)) continue; ?><a href="submit.php?type=<?= e($k) ?>"><span class="qi"><?= icon(GROUP_ICONS[$t['group'] ?? 'pub'] ?? 'book', 17) ?></span><?= e($t['label']) ?></a><?php endforeach; ?><a href="submit.php"><span class="qi"><?= icon('sparkle', 17) ?></span>More types…</a></div>
+    <p class="muted" style="margin:.7rem 0 0;font-size:.86rem">Your records go through the same approval path. You never review your own record: if you are the only reviewer at a level, an administrator decides that step instead, and the audit trail notes it.</p>
+  <?php else: ?>
+    <div class="tbl-wrap"><table><tr><th>Record</th><th>Type</th><th>Progress</th><th>Status</th></tr>
+    <?php foreach (array_slice($own, 0, 5) as $s): ?><tr><td><a class="t-title" href="view.php?id=<?= $s['id'] ?>"><?= e(mb_strimwidth($s['title'], 0, 70, '…')) ?></a><div class="ref"><?= e($s['ref_no']) ?></div></td><td><?= e(pub_label($s['ptype'])) ?></td><td><?= progress_bar($s) ?></td><td><?= status_badge($s) ?></td></tr><?php endforeach; ?>
+    </table></div>
+  <?php endif; ?>
+</div>
+<?php if ($u['role'] === 'admin'):
+  $coi = array_values(array_filter(all("SELECT s.*, u.name fac FROM submissions s JOIN users u ON u.id=s.user_id WHERE s.status='PENDING' ORDER BY s.stage_since"), fn($s) => can_act($u, $s)));
+  if ($coi): ?>
+<div class="card" style="border:2px solid var(--warn)">
+  <div class="card-h"><h2><?= icon('shield') ?> Waiting for an administrator — <?= count($coi) ?></h2><small class="muted">The submitter is the only reviewer at this level (or the post is vacant), so an administrator decides instead.</small></div>
+  <table><tr><th>Record</th><th>Submitted by</th><th>Level</th><th>Waiting</th><th></th></tr>
+  <?php foreach ($coi as $s): ?><tr><td><a class="t-title" href="view.php?id=<?= $s['id'] ?>"><?= e(mb_strimwidth($s['title'], 0, 70, '…')) ?></a><div class="ref"><?= e($s['ref_no']) ?></div></td><td><?= e($s['fac']) ?></td><td><?= e(LEVELS[(int)$s['current_level']]['label']) ?></td><td><?= human_days(days_since($s['stage_since'])) ?></td><td><a class="btn sm primary" href="view.php?id=<?= $s['id'] ?>">Decide</a></td></tr><?php endforeach; ?>
+  </table>
+</div>
+<?php endif; endif; ?>
 <div class="tiles" style="margin-bottom:1.1rem">
 <?php if (in_array($u['role'], ['urd', 'iqac', 'admin'], true)):
   foreach (schools() as $sc):

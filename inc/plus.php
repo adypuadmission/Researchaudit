@@ -40,6 +40,10 @@ function migrate(PDO $pdo): void
                  as $sql) { try { $pdo->exec($sql); } catch (Throwable $e) {} }
         $pdo->exec("UPDATE meta SET v='5' WHERE k='schema'");
     }
+    if ($v < 6) {
+        try { $pdo->exec('ALTER TABLE submissions ADD COLUMN entered_by INT NULL'); } catch (Throwable $e) {}
+        $pdo->exec("UPDATE meta SET v='6' WHERE k='schema'");
+    }
 }
 function meta_get(string $k): ?string { return val('SELECT v FROM meta WHERE k=?', [$k]); }
 function meta_set(string $k, string $v): void

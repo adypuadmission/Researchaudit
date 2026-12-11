@@ -11,6 +11,7 @@ function nav_items(array $u): array
     $items[] = ['tracker.php', 'activity', 'Tracker', true];
     if ($u['role'] !== 'faculty') $items[] = ['reports.php', 'chart', 'Reports', true];
     if ($u['role'] === 'faculty') $items[] = ['portfolio.php', 'award', 'My portfolio', true];
+    else { $items[] = ['list.php?mine=1', 'book', 'My research records', false]; $items[] = ['portfolio.php', 'award', 'My portfolio', false]; }
     if (in_array($u['role'], ['urd', 'iqac', 'admin'], true)) $items[] = ['audit.php', 'shield', 'Audit trail', false];
     if (in_array($u['role'], ['urd', 'iqac', 'admin'], true)) $items[] = ['watchlist.php', 'flag', 'Journal watchlist', false];
     if ($u['role'] === 'admin') {
@@ -65,13 +66,16 @@ function page_head(string $title, bool $bare = false, string $sub = ''): void
       <?php if ($u['role'] === 'faculty'): ?><a class="tb-cta" href="submit.php"><?= icon('plus', 17) ?><span>New record</span></a>
       <?php elseif ($lvl): ?><a class="tb-cta" href="dashboard.php"><?= icon('inbox', 17) ?><span>Review queue</span><?php if ($qn): ?><em><?= $qn ?></em><?php endif; ?></a>
       <?php elseif ($u['role'] === 'admin'): ?><a class="tb-cta" href="admin.php"><?= icon('users', 17) ?><span>Add users</span></a><?php endif; ?>
+      <?php if ($u['role'] !== 'faculty'): ?><a class="tb-ic" href="submit.php" title="Add my own research record"><?= icon('plus', 19) ?></a><?php endif; ?>
       <a class="tb-ic" href="notifications.php" title="Notifications"><?= icon('bell', 19) ?><?php if ($unread): ?><em><?= $unread > 99 ? '99+' : $unread ?></em><?php endif; ?></a>
       <button class="tb-ic" type="button" onclick="toggleTheme()" title="Light / dark"><?= icon('moon', 18) ?></button>
       <details class="dd dd-user"><summary class="tb-av"><span class="av"><?= e($initial) ?></span><?= icon('chev', 14) ?></summary>
         <div class="dd-menu right">
           <div class="dd-who"><b><?= e($u['name']) ?></b><small><?= e(ROLES[$u['role']]) ?><?= $u['school_id'] ? ' · ' . e(school((int)$u['school_id'])['code']) : '' ?></small><small><?= e($u['email']) ?></small></div>
           <a href="account.php"><?= icon('user', 17) ?>My account</a>
-          <?php if ($u['role'] === 'faculty'): ?><a href="portfolio.php"><?= icon('award', 17) ?>My portfolio</a><?php endif; ?>
+          <a href="submit.php"><?= icon('plus', 17) ?>Add my research record</a>
+          <a href="list.php?mine=1"><?= icon('book', 17) ?>My research records</a>
+          <a href="portfolio.php"><?= icon('award', 17) ?>My portfolio</a>
           <a href="notifications.php"><?= icon('bell', 17) ?>Notifications<?= $unread ? ' (' . $unread . ')' : '' ?></a>
           <a href="help.php"><?= icon('help', 17) ?>Help &amp; guide</a>
           <a href="logout.php" class="danger"><?= icon('logout', 17) ?>Sign out</a>

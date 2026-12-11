@@ -1,15 +1,25 @@
 <?php
 require __DIR__ . '/inc/bootstrap.php';
 require_once __DIR__ . '/inc/layout.php';
-$u = require_role(['faculty']);
+$u = require_login();
 
 $existing = null;
+$isAdmin = $u['role'] === 'admin';
 if (!empty($_GET['id'])) {
-    $existing = one('SELECT * FROM submissions WHERE id=? AND user_id=?', [(int)$_GET['id'], $u['id']]);
+    $existing = one('SELECT * FROM submissions WHERE id=? AND (user_id=? OR entered_by=?)', [(int)$_GET['id'], $u['id'], $u['id']]);
     if (!$existing || $existing['status'] !== 'RETURNED') { flash('Only submissions returned to you for revision can be edited.', 'err'); redirect('list.php'); }
 }
-$sc = school((int)$u['school_id']);
-$depts = array_filter(array_map('trim', explode(',', (string)$sc['departments'])));
+/* Every account can record its own research. Administrators can also enter a record for any faculty member. */
+$forId = $existing ? (int)$existing['user_id'] : ($isAdmin ? (int)($_POST['for_user'] ?? $_GET['for'] ?? 0) : 0);
+$owner = $forId && $forId !== (int)$u['id'] ? one('SELECT * FROM users WHERE id=? AND active=1', [$forId]) : null;
+if ($forId && $forId !== (int)$u['id'] && !$owner) { flash('That person was not found or is inactive.', 'err'); redirect('submit.php'); }
+$who = $owner ?? $u;
+/* University-level accounts (Admin, IQAC, URD) pick the school the work belongs to. */
+$fixedSchool = (int)($existing['school_id'] ?? $who['school_id'] ?? 0);
+$sid = $fixedSchool ?: (int)($_POST['school_id'] ?? ($_SESSION['last_school'] ?? 0));
+$sc = $sid ? school($sid) : null;
+$depts = [];
+foreach ($fixedSchool ? [school($fixedSchool)] : schools() as $x) foreach (array_filter(array_map('trim', explode(',', (string)$x['departments']))) as $d) $depts[$d] = $d;
 $types = pub_types();
 $errors = [];
 $vals = $existing ? json_decode($existing['data'], true) : [];
@@ -24,6 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $ay = $_POST['ay'] ?? '';
     if (!in_array($ay, academic_years(), true)) $errors[] = 'Choose a valid academic year.';
     $dept = trim($_POST['department'] ?? '');
+    if (!$fixedSchool) { $sid = (int)($_POST['school_id'] ?? 0); if (!$sid || !school($sid)) $errors[] = 'Choose the school this work belongs to.'; else $_SESSION['last_school'] = $sid; }
     $vals = array_map(fn($v) => trim((string)$v), $_POST['f'][$ptype] ?? []);
     $sdgSel = array_values(array_filter(array_map('intval', $_POST['sdg'] ?? []), fn($n) => isset(SDGS[$n])));
     if ($t) foreach ($t['fields'] as $k => [$label, $in, $req, $opts]) {
@@ -50,13 +61,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif (!$existing) $errors[] = 'Upload the proof document (first page / acceptance / certificate).';
 
     if (!$errors) {
-        $row = ['school_id' => $u['school_id'], 'department' => $dept, 'ay' => $ay, 'ptype' => $ptype] + build_row($ptype, $vals)
+        $row = ['school_id' => $sid, 'department' => $dept, 'ay' => $ay, 'ptype' => $ptype] + ($owner && !$existing ? ['user_id' => (int)$owner['id'], 'entered_by' => (int)$u['id']] : []) + build_row($ptype, $vals)
              + ['data' => json_encode($vals, JSON_UNESCAPED_UNICODE), 'sdgs' => implode(',', $sdgSel), 'proof_link' => $link];
         if ($file) $row += store_proof((string)file_get_contents($file['tmp_name']), $file['name'], $file['ext']);
         if ($existing) $row['_note'] = trim($_POST['note'] ?? '');
         $id = wf_submit($u, $row, $existing);
         $s = one('SELECT * FROM submissions WHERE id=?', [$id]);
-        $msg = $existing ? "Resubmitted {$s['ref_no']} (version {$s['version']})." : "Submitted. Your reference number is {$s['ref_no']}.";
+        $msg = $existing ? "Resubmitted {$s['ref_no']} (version {$s['version']})." : ($owner ? "Entered for {$owner['name']}. Reference {$s['ref_no']}." : "Submitted. Your reference number is {$s['ref_no']}.");
         if ($s['dup_of']) { flash($msg . " Note: it looks similar to {$s['dup_of']} — reviewers will check this.", 'warn'); }
         else flash($msg . ' It is now with the ' . LEVELS[(int)$s['current_level']]['label'] . '.');
         redirect('view.php?id=' . $id);
@@ -72,15 +83,31 @@ if ($errors) echo '<div class="flash err">' . implode('<br>', array_map('e', $er
 ?>
 <form method="post" enctype="multipart/form-data">
 <?= csrf_field() ?>
+<?php if ($isAdmin && !$existing):
+  $people = all("SELECT u.id, u.name, u.role, u.erp_id, s.code FROM users u LEFT JOIN schools s ON s.id=u.school_id WHERE u.active=1 AND u.id<>? ORDER BY s.code IS NULL, s.code, u.name", [$u['id']]); ?>
+<div class="card" style="border:2px solid var(--brand)">
+  <div class="card-h"><h2><?= icon('users') ?> Whose record is this?</h2><small>Administrators can enter a record for any faculty member. It goes through the same approval path, the faculty member sees it as theirs, and the audit trail shows that you entered it.</small></div>
+  <label class="f" style="max-width:560px"><span>Entering for</span>
+    <select name="for_user" onchange="location.href='submit.php?for='+this.value+(new URLSearchParams(location.search).get('type')?'&type='+new URLSearchParams(location.search).get('type'):'')">
+      <option value="0">Myself — <?= e($u['name']) ?></option>
+      <?php foreach ($people as $x): ?><option value="<?= $x['id'] ?>" <?= $forId === (int)$x['id'] ? 'selected' : '' ?>><?= e($x['name']) ?> · <?= e($x['code'] ?? 'University') ?> · <?= e(ROLES[$x['role']]) ?><?= $x['erp_id'] ? ' · ' . e($x['erp_id']) : '' ?></option><?php endforeach; ?>
+    </select></label>
+  <?php if ($owner): ?><div class="alert info" style="margin:0">You are entering this record <b>on behalf of <?= e($owner['name']) ?></b>. They will be notified and can follow it on their dashboard. You will not be able to approve it yourself.</div><?php endif; ?>
+</div>
+<?php endif; ?>
 <div class="card">
   <div class="card-h"><h2>1. Academic year &amp; department</h2><small>Academic year runs June to May.</small></div>
   <div class="fgrid">
     <label class="f"><span>Academic year <i>*</i></span><select name="ay" required>
       <?php foreach (academic_years() as $i => $ay): ?><option value="<?= $ay ?>" <?= (($existing['ay'] ?? $_POST['ay'] ?? current_ay()) === $ay) ? 'selected' : '' ?>><?= $ay ?><?= $i === 0 ? ' (current)' : '' ?></option><?php endforeach; ?>
     </select></label>
-    <label class="f"><span>Department · <?= e($sc['name']) ?></span><select name="department">
-      <?php foreach ($depts as $d): ?><option <?= (($existing['department'] ?? $_POST['department'] ?? $u['department']) === $d) ? 'selected' : '' ?>><?= e($d) ?></option><?php endforeach; ?>
+    <?php if (!$fixedSchool): ?>
+    <label class="f"><span>School <i>*</i> <small>(your account is university-level, so choose where this work belongs)</small></span><select name="school_id" required>
+      <option value="">— choose —</option><?php foreach (schools() as $x): ?><option value="<?= $x['id'] ?>" <?= $sid === (int)$x['id'] ? 'selected' : '' ?>><?= e($x['name']) ?></option><?php endforeach; ?>
     </select></label>
+    <?php endif; ?>
+    <label class="f"><span>Department<?= $fixedSchool ? ' · ' . e(school($fixedSchool)['name']) : '' ?></span><input name="department" list="deptlist" value="<?= e($existing['department'] ?? $_POST['department'] ?? $who['department'] ?? '') ?>" placeholder="e.g. Computer Engineering">
+      <datalist id="deptlist"><?php foreach ($depts as $d): ?><option value="<?= e($d) ?>"><?php endforeach; ?></datalist></label>
   </div>
 </div>
 

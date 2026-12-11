@@ -236,11 +236,25 @@ function can_view(array $u, array $s, bool $viaDelegation = true): bool
 }
 function can_act(array $u, array $s): bool
 {
-    return can_act_direct($u, $s) || acting_for($u, $s) !== null;
+    if ((int)$s['user_id'] === (int)$u['id']) return false;                 // nobody reviews their own record
+    if ((int)($s['entered_by'] ?? 0) === (int)$u['id']) return false;       // nor one they entered for someone else
+    if (can_act_direct($u, $s)) return true;
+    $d = acting_for($u, $s);
+    return $d !== null && (int)$d['id'] !== (int)$s['user_id'];             // nor through a delegation
+}
+/** True when nobody except the submitter holds the reviewer role for the current level (conflict of interest, or a vacant post). */
+function needs_admin(array $s): bool
+{
+    if ($s['status'] !== 'PENDING') return false;
+    $others = array_filter(reviewers_for((int)$s['current_level'], (int)$s['school_id']), fn($id) => (int)$id !== (int)$s['user_id']);
+    return !$others;
 }
 function can_act_direct(array $u, array $s): bool
 {
     if ($s['status'] !== 'PENDING') return false;
+    if ((int)$s['user_id'] === (int)$u['id']) return false;
+    if ((int)($s['entered_by'] ?? 0) === (int)$u['id']) return false;
+    if ($u['role'] === 'admin') return needs_admin($s);
     $lvl = (int)$s['current_level'];
     if (!isset(LEVELS[$lvl]) || LEVELS[$lvl]['role'] !== $u['role']) return false;
     if ($lvl <= 2) return (int)$u['school_id'] === (int)$s['school_id'];
@@ -463,15 +477,23 @@ function wf_decide(array $s, array $actor, string $decision, string $comment, ar
     update('submissions', $upd, (int)$s['id']);
     $new = one('SELECT * FROM submissions WHERE id=?', [$s['id']]);
     log_action($s, $actor, $act, $comment, $checklist, $from, stage_key($new), $ts);
-    audit('WORKFLOW_' . $act, 'submission', (int)$s['id'], ['ref' => $s['ref_no'], 'from' => $from, 'to' => stage_key($new), 'comment' => $comment, 'checklist' => $checklist], $actor, $ts);
+    audit('WORKFLOW_' . $act, 'submission', (int)$s['id'], ['ref' => $s['ref_no'], 'from' => $from, 'to' => stage_key($new), 'comment' => $comment, 'checklist' => $checklist]
+        + (($actor['role'] ?? '') === 'admin' ? ['admin_stood_in_for' => LEVELS[$lvl]['label'], 'reason' => 'conflict of interest / no other reviewer'] : []), $actor, $ts);
     $to = [$owner];
     if ($new['status'] === 'PENDING') $to = array_merge($to, reviewers_for((int)$new['current_level'], (int)$new['school_id']));
     if ($comment !== '') $msg .= ' Comment: “' . mb_strimwidth($comment, 0, 140, '…') . '”';
     notify($to, (int)$s['id'], $msg, $ts);
+    notify_admins_if_needed($new, $ts);
     return $act;
 }
 
 /** Faculty submission (new or resubmission). Returns submission id. */
+function notify_admins_if_needed(array $s, string $ts): void
+{
+    if (!needs_admin($s)) return;
+    $admins = array_values(array_filter(array_column(all("SELECT id FROM users WHERE role='admin' AND active=1"), 'id'), fn($id) => (int)$id !== (int)$s['user_id']));
+    if ($admins) notify($admins, (int)$s['id'], "⚖ {$s['ref_no']} needs an administrator at " . LEVELS[(int)$s['current_level']]['label'] . ' level: the submitter is the only reviewer there (conflict of interest).', $ts);
+}
 function wf_submit(array $actor, array $row, ?array $existing = null, ?string $ts = null): int
 {
     global $CFG;
@@ -489,8 +511,11 @@ function wf_submit(array $actor, array $row, ?array $existing = null, ?string $t
         $s = one('SELECT * FROM submissions WHERE id=?', [$id]);
         snapshot($id, (int)$actor['id'], $ts);
         log_action(['id' => $id, 'current_level' => 1], $actor, 'SUBMIT', '', [], 'DRAFT', 'L1', $ts);
-        audit('SUBMISSION_CREATED', 'submission', $id, ['ref' => $s['ref_no'], 'type' => $row['ptype'], 'title' => $row['title'], 'proof_sha256' => $row['proof_hash'] ?? null, 'possible_duplicate' => $row['dup_of']], $actor, $ts);
+        audit('SUBMISSION_CREATED', 'submission', $id, ['ref' => $s['ref_no'], 'type' => $row['ptype'], 'title' => $row['title'], 'proof_sha256' => $row['proof_hash'] ?? null, 'possible_duplicate' => $row['dup_of']]
+            + ((int)$s['user_id'] !== (int)$actor['id'] ? ['entered_on_behalf_of' => (int)$s['user_id']] : []), $actor, $ts);
         notify(reviewers_for(1, (int)$row['school_id']), $id, "📥 New {$s['ref_no']} from {$actor['name']} awaits your review.", $ts);
+        notify_admins_if_needed($s, $ts);
+        if ((int)$s['user_id'] !== (int)$actor['id']) notify([(int)$s['user_id']], $id, "📝 {$actor['name']} entered {$s['ref_no']} on your behalf. It is now with the " . LEVELS[1]['label'] . '.', $ts);
         return $id;
     }
     $resume = $CFG['resume_at_returning_level'] ? (int)($existing['returned_from'] ?: 1) : 1;
@@ -502,6 +527,7 @@ function wf_submit(array $actor, array $row, ?array $existing = null, ?string $t
     log_action(array_merge($s, ['current_level' => $resume]), $actor, 'RESUBMIT', $note, [], 'RETURNED', 'L' . $resume, $ts);
     audit('SUBMISSION_RESUBMITTED', 'submission', (int)$s['id'], ['ref' => $s['ref_no'], 'version' => $s['version'], 'resumed_at_level' => $resume], $actor, $ts);
     notify(reviewers_for($resume, (int)$s['school_id']), (int)$s['id'], "🔁 {$s['ref_no']} (v{$s['version']}) resubmitted by {$actor['name']} after revision.", $ts);
+    notify_admins_if_needed($s, $ts);
     return (int)$s['id'];
 }
 
