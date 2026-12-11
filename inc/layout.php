@@ -37,7 +37,7 @@ function page_head(string $title, bool $bare = false, string $sub = ''): void
 <link rel="icon" href="assets/img/crest.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=6">
+<link rel="stylesheet" href="assets/style.css?v=7">
 <script>try{document.documentElement.dataset.theme=localStorage.getItem('rw-theme')||'light'}catch(e){}</script>
 </head>
 <body class="<?= $GLOBALS['__bare'] ? 'bare' : '' ?>">
@@ -66,9 +66,9 @@ function page_head(string $title, bool $bare = false, string $sub = ''): void
       <?php if ($u['role'] === 'faculty'): ?><a class="tb-cta" href="submit.php"><?= icon('plus', 17) ?><span>New record</span></a>
       <?php elseif ($lvl): ?><a class="tb-cta" href="dashboard.php"><?= icon('inbox', 17) ?><span>Review queue</span><?php if ($qn): ?><em><?= $qn ?></em><?php endif; ?></a>
       <?php elseif ($u['role'] === 'admin'): ?><a class="tb-cta" href="admin.php"><?= icon('users', 17) ?><span>Add users</span></a><?php endif; ?>
-      <?php if ($u['role'] !== 'faculty'): ?><a class="tb-ic" href="submit.php" title="Add my own research record"><?= icon('plus', 19) ?></a><?php endif; ?>
+      <?php if ($u['role'] !== 'faculty'): ?><a class="tb-ic tb-add" href="submit.php" title="Add my own research record"><?= icon('plus', 19) ?></a><?php endif; ?>
       <a class="tb-ic" href="notifications.php" title="Notifications"><?= icon('bell', 19) ?><?php if ($unread): ?><em><?= $unread > 99 ? '99+' : $unread ?></em><?php endif; ?></a>
-      <button class="tb-ic" type="button" onclick="toggleTheme()" title="Light / dark"><?= icon('moon', 18) ?></button>
+      <button class="tb-ic tb-theme" type="button" onclick="toggleTheme()" title="Light / dark"><?= icon('moon', 18) ?></button>
       <details class="dd dd-user"><summary class="tb-av"><span class="av"><?= e($initial) ?></span><?= icon('chev', 14) ?></summary>
         <div class="dd-menu right">
           <div class="dd-who"><b><?= e($u['name']) ?></b><small><?= e(ROLES[$u['role']]) ?><?= $u['school_id'] ? ' · ' . e(school((int)$u['school_id'])['code']) : '' ?></small><small><?= e($u['email']) ?></small></div>
@@ -78,6 +78,7 @@ function page_head(string $title, bool $bare = false, string $sub = ''): void
           <a href="portfolio.php"><?= icon('award', 17) ?>My portfolio</a>
           <a href="notifications.php"><?= icon('bell', 17) ?>Notifications<?= $unread ? ' (' . $unread . ')' : '' ?></a>
           <a href="help.php"><?= icon('help', 17) ?>Help &amp; guide</a>
+          <a href="#" class="dd-theme" onclick="toggleTheme();return false"><?= icon('moon', 17) ?>Light / dark mode</a>
           <a href="logout.php" class="danger"><?= icon('logout', 17) ?>Sign out</a>
         </div></details>
     </div>
@@ -95,7 +96,7 @@ function page_foot(string $extraJs = ''): void
     ?>
 </main>
 <?php if (empty($GLOBALS['__bare'])): ?><footer class="foot">Ajeenkya D Y Patil University, Pune · Research Approval &amp; Audit System · <a href="help.php">Help</a> · <a href="showcase.php">Showcase</a></footer><?php endif; ?>
-<script src="assets/app.js?v=6"></script>
+<script src="assets/app.js?v=7"></script>
 <?= $extraJs ?>
 </body></html><?php
 }

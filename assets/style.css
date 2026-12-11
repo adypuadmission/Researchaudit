@@ -282,6 +282,61 @@ textarea{min-height:90px;resize:vertical}
 details.faq{border:1px solid var(--line);border-radius:12px;padding:.7rem 1rem;margin-bottom:.6rem;background:var(--card)}
 details.faq summary{cursor:pointer;font-weight:600}
 details.faq p{margin:.5rem 0 0;color:var(--ink2)}
+
+/* ---------- phones & tablets ---------- */
+.grid>*,.g2>*,.g3>*,.g32>*,.g4>*,.steps-help>div>*{min-width:0}
+.dd-theme{display:none!important}
+img,svg,video{max-width:100%}
+pre{max-width:100%;overflow:auto}
+.card-h{flex-wrap:wrap;row-gap:.5rem}
+.btns{flex-wrap:wrap}
+.seg{max-width:100%;overflow-x:auto;scrollbar-width:none}
+.seg a{white-space:nowrap}
+@media(max-width:1000px){
+  .tbl-wrap{-webkit-overflow-scrolling:touch}
+  .card>table,.slip table{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}
+}
+@media(max-width:860px){
+  .tb-theme{display:none}.dd-theme{display:flex!important}
+  .tb-right{margin-left:auto}
+  .dd-menu{max-height:calc(100vh - 80px);overflow:auto}
+  .funnel{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .board{grid-template-columns:repeat(6,minmax(230px,82vw));scroll-snap-type:x mandatory}
+  .board .col{scroll-snap-align:start}
+}
+@media(max-width:640px){
+  .brand-t{display:none}
+  .tb-in{gap:.45rem;padding:.45rem .6rem;min-height:58px}
+  .tb-right{gap:.35rem;margin-left:auto}
+  .tb-ic{width:38px;height:38px}
+  .tb-cta{padding:.5rem .65rem}
+  .main{padding:.9rem .7rem 2rem}
+  .card{padding:1rem .9rem;border-radius:14px}
+  .card h2,.card-h h2{font-size:1.02rem}
+  .tbl-wrap table{min-width:640px}
+  .tbl-wrap{margin:0 -.9rem;padding:0 .9rem}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}
+  .kpi{padding:.8rem .85rem}.kpi b{font-size:1.45rem}
+  .filters{gap:.5rem}
+  .filters label{flex:1 1 140px}
+  .filters select,.filters input{min-width:0;width:100%}
+  .filters .btn{flex:1 1 auto;justify-content:center}
+  .hero2{padding:1.1rem;gap:.9rem}.hero2 h2{font-size:1.3rem}
+  .ring{width:96px;height:96px}.ring b{font-size:1.25rem}
+  .qadd{grid-template-columns:1fr 1fr;gap:.5rem}.qadd a{padding:.65rem .6rem;font-size:.88rem}
+  .tiles{grid-template-columns:1fr 1fr;gap:.6rem}.tile{padding:.8rem .6rem}.tile h3{font-size:.9rem}
+  .steps-help>div{grid-template-columns:32px 1fr;gap:.6rem}.steps-help>div::before{width:30px;height:30px}
+  .todo{flex-wrap:wrap}
+  .ph h1{font-size:1.3rem}.ph p{font-size:.9rem}
+  .auth{border-radius:16px}.auth-side h1{font-size:1.35rem}
+  .bare-main{padding:1rem .6rem}
+  input,select,textarea{font-size:16px}   /* stops iPhone zooming into fields */
+  .btn{min-height:40px}
+  .types{grid-template-columns:1fr 1fr!important}
+  .foot{padding:1rem .8rem;font-size:.8rem}
+}
+@media(max-width:380px){.qadd,.tiles{grid-template-columns:1fr}.kpis{grid-template-columns:1fr 1fr}}
+
 @media print{
   .topbar,.no-print,.filters,.btn,.foot{display:none!important}
   .main{padding:0;max-width:none}.card{box-shadow:none;break-inside:avoid}
