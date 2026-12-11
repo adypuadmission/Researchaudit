@@ -8,15 +8,38 @@ require_once __DIR__ . '/fields.php';
 require_once __DIR__ . '/plus.php';
 require_once __DIR__ . '/mailer.php';
 
-if (session_status() === PHP_SESSION_NONE) {
-    if (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https') $_SERVER['HTTPS'] = 'on'; // behind Render / proxies
-    session_name('ADYPURW');
-    session_set_cookie_params([
-        'httponly' => true, 'samesite' => 'Lax',
-        'secure' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'),
-    ]);
-    session_start();
+/* Sessions live in the database, so sign-ins survive restarts (Render free sleeps after 15 idle minutes). */
+final class DbSessionHandler implements SessionHandlerInterface
+{
+    private bool $ready = false;
+    private function pdo(): PDO
+    {
+        $pdo = db();
+        if (!$this->ready) {
+            try { $pdo->query('SELECT 1 FROM sessions LIMIT 1'); }
+            catch (Throwable $e) { $pdo->exec('CREATE TABLE sessions (id VARCHAR(128) PRIMARY KEY, data TEXT, ts INT)'); }
+            $this->ready = true;
+        }
+        return $pdo;
+    }
+    public function open(string $path, string $name): bool { return true; }
+    public function close(): bool { return true; }
+    public function read(string $id): string|false
+    {
+        $st = $this->pdo()->prepare('SELECT data FROM sessions WHERE id=? AND ts>?');
+        $st->execute([$id, time() - (int)ini_get('session.gc_maxlifetime')]);
+        return (string)($st->fetchColumn() ?: '');
+    }
+    public function write(string $id, string $data): bool
+    {
+        $pdo = $this->pdo();
+        $pdo->prepare('DELETE FROM sessions WHERE id=?')->execute([$id]);
+        return $pdo->prepare('INSERT INTO sessions (id, data, ts) VALUES (?,?,?)')->execute([$id, $data, time()]);
+    }
+    public function destroy(string $id): bool { $this->pdo()->prepare('DELETE FROM sessions WHERE id=?')->execute([$id]); return true; }
+    public function gc(int $max): int|false { $st = $this->pdo()->prepare('DELETE FROM sessions WHERE ts<?'); $st->execute([time() - $max]); return $st->rowCount(); }
 }
+
 header('X-Frame-Options: SAMEORIGIN');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: same-origin');
@@ -513,4 +536,17 @@ function app_secret(): string
 function cert_code(array $s): string
 {
     return strtoupper(substr(hash_hmac('sha256', $s['ref_no'] . '|' . $s['final_at'] . '|' . $s['proof_hash'], app_secret()), 0, 12));
+}
+
+/* Start the session last: on a fresh database the first read creates and seeds the schema, which needs everything above. */
+if (session_status() === PHP_SESSION_NONE) {
+    ini_set('session.gc_maxlifetime', '28800');   // 8 hours of inactivity
+    session_set_save_handler(new DbSessionHandler(), true);
+    if (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https') $_SERVER['HTTPS'] = 'on'; // behind Render / proxies
+    session_name('ADYPURW');
+    session_set_cookie_params([
+        'httponly' => true, 'samesite' => 'Lax',
+        'secure' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'),
+    ]);
+    session_start();
 }
